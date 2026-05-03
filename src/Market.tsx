@@ -134,13 +134,19 @@ function Market() {
           const idStr = String(tokenId).padStart(4, "0");
           let rarityNum = 1;
           let assetId = 0;
+          let active = false;
           try {
             const record = await token.tokenRecord(tokenId);
             rarityNum = Number(record.rarity);
             assetId = Number(record.assetId);
+            active = Boolean(record.active);
           } catch {
             // default Common, no assetId — assetUrl() falls back to the rarity placeholder
           }
+          // Skip stale listings: if the slot has been moved out of the seller's wallet
+          // (active=false / rarity=None) the marketplace's buy() will revert. Hiding
+          // these from the grid prevents users from wasting gas on dead listings.
+          if (!active || rarityNum === 0) continue;
           const rarityKey: RarityKey =
             rarityNum === 4 ? "Mythic" : rarityNum === 3 ? "Rare" : rarityNum === 2 ? "Uncommon" : "Common";
           items.push({
