@@ -19,15 +19,10 @@ import { WalletNavButton } from "./WalletNavButton";
 
 // ---- on-chain constants ----------------------------------------------------
 
-// v4 PoolManager — used for reading hook ERC-6909 claims (unredeemed tax that
-// bumps "pending" rewards) AND for the on-chain Swap-event volume fallback
-// when the Dexscreener API is blocked client-side (e.g. Brave Shields).
+// v4 PoolManager — used for reading hook ERC-6909 claims (unredeemed tax
+// that bumps "pending" rewards). Volume is derived from the rewards math
+// (tax × 100/3) so we no longer need to walk Swap events.
 const POOL_MANAGER = "0x000000000004444c5dc75cB358380D2e3dE08A90";
-// poolId for our ETH/UCORE/1%/200/hook v4 pool. Used by the fallback scanner.
-const POOL_ID = "0xd7548773775d7d8c65bec6b615e907a06784e43b263a5db06d89e5dc665a1ed5";
-const SWAP_TOPIC = ethers.id("Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)");
-// Block where UnicoreToken was deployed — start of all swap history.
-const DEPLOY_BLOCK = 25011725n;
 
 // Read-only RPC fallback used when a user lands on /stats without a wallet
 // connected. Single eth_call workload (token + PoolManager view reads).
@@ -144,52 +139,9 @@ type DexscreenerPair = {
   volume?: { h24?: number };
 };
 
-/**
- * On-chain fallback: scan v4 PoolManager Swap events for our poolId, sum
- * |amount0| (ETH side). Single-pool only (no cross-DEX aggregation), but
- * always works because it goes through the user's existing RPC connection
- * — no third-party API to block.
- *
- * Returns volume in ETH wei. Caller converts to USD if it has an ETH price.
- */
-async function fetchPoolVolumeFromChain(provider: ethers.Provider): Promise<bigint> {
-  let volume = 0n;
-  let head: bigint;
-  try {
-    head = BigInt(await provider.getBlockNumber());
-  } catch {
-    return 0n;
-  }
-  // Walk in 5000-block windows — any public RPC handles this.
-  const CHUNK = 5000n;
-  for (let from = DEPLOY_BLOCK; from <= head; from += CHUNK + 1n) {
-    const to = from + CHUNK > head ? head : from + CHUNK;
-    let logs: ethers.Log[];
-    try {
-      logs = await provider.getLogs({
-        address: POOL_MANAGER,
-        topics: [SWAP_TOPIC, POOL_ID],
-        fromBlock: Number(from),
-        toBlock: Number(to),
-      });
-    } catch {
-      continue; // skip flaky window
-    }
-    for (const log of logs) {
-      try {
-        const decoded = ethers.AbiCoder.defaultAbiCoder().decode(
-          ["int128", "int128", "uint160", "uint128", "int24", "uint24"],
-          log.data,
-        );
-        const amount0 = decoded[0] as bigint;
-        volume += amount0 < 0n ? -amount0 : amount0;
-      } catch {
-        // malformed log; skip
-      }
-    }
-  }
-  return volume;
-}
+// (Volume is now derived instantly from on-chain rewards × 100/3 — see Phase 1
+//  in the useEffect below. The historical Swap-event walker is no longer
+//  needed and was removed.)
 
 /**
  * Spot ETH/USD price for converting on-chain volume (in ETH) to USD when the
@@ -281,10 +233,22 @@ function Stats() {
         const rewardsDeposited = rewardsDepositedRaw as bigint;
         const rewardsPending = (hookEthBalRaw as bigint) + hookClaimsRaw;
 
-        // First state push — every card except Volume can render now.
+        // ----- Instant volume derivation -----
+        // The hook taxes 3% of every swap, so total accumulated tax × (100/3)
+        // = total swap volume that produced it. This is exact, on-chain, and
+        // uses zero additional RPC/HTTP after Phase 1 — the card lights up
+        // within ~500ms of page load no matter what blocks the upstream APIs.
+        // We refine to "all-DEX cross-pool" via Dexscreener in Phase 2 if it
+        // succeeds; otherwise this stays as the displayed value.
+        const totalTaxWei = rewardsDeposited + rewardsPending;
+        const derivedVolumeEthWei = (totalTaxWei * 100n) / 3n;
+        // Use a placeholder ETH price to start — Phase 2 fetches the live one.
+        const derivedVolumeUsdInitial = (Number(derivedVolumeEthWei) / 1e18) * 2300;
+
+        // First state push — every card renders, INCLUDING volume.
         setData({
-          volumeUsd: 0,
-          pairCount: 0,
+          volumeUsd: derivedVolumeUsdInitial,
+          pairCount: 1,
           burnedObjects: burned,
           totalMinted,
           activeObjects: active,
@@ -293,29 +257,30 @@ function Stats() {
           totalSupply: totalSupplyRaw as bigint,
           loaded: true,
         });
+        setVolumeLoaded(true); // ← instant, before any external API call
         setError("");
 
-        // ----- Phase 2: volume — Dexscreener primary, on-chain fallback -----
-        // Always flips volumeLoaded=true so the card never sits stuck.
-        const ds = await fetchTokenVolume();
-        if (cancelled) return;
-        if (!ds.failed && ds.volumeUsd > 0) {
-          // Dexscreener succeeded — show the all-DEX aggregated USD figure.
-          setData((prev) => ({ ...prev, volumeUsd: ds.volumeUsd, pairCount: ds.pairCount }));
-        } else {
-          // Dexscreener blocked / timed out / returned 0 → on-chain fallback.
-          // Single-pool ETH-side volume × spot ETH price → USD figure that
-          // always works because it uses the user's existing RPC connection.
-          const [poolVolWei, ethUsd] = await Promise.all([
-            fetchPoolVolumeFromChain(provider),
-            fetchEthUsdPrice(),
-          ]);
+        // ----- Phase 2: try to upgrade volume to cross-DEX figure -----
+        // Run Dexscreener in background. If it returns a bigger number than
+        // our on-chain derivation (it should — covers other pools we don't
+        // tax), upgrade the display. If blocked/failed, the derived figure
+        // already shown stays as-is — no stuck spinner ever.
+        try {
+          const ds = await fetchTokenVolume();
           if (cancelled) return;
-          const volumeUsd = (Number(poolVolWei) / 1e18) * ethUsd;
-          setData((prev) => ({ ...prev, volumeUsd, pairCount: 1 }));
-          setVolumeError(true); // signals "we used the on-chain fallback"
+          if (!ds.failed && ds.volumeUsd > derivedVolumeUsdInitial) {
+            setData((prev) => ({ ...prev, volumeUsd: ds.volumeUsd, pairCount: ds.pairCount }));
+          } else {
+            // Refine the derived figure with live ETH price (was using $2,300).
+            const ethUsd = await fetchEthUsdPrice();
+            if (cancelled) return;
+            const refined = (Number(derivedVolumeEthWei) / 1e18) * ethUsd;
+            setData((prev) => ({ ...prev, volumeUsd: refined }));
+            setVolumeError(true); // mark "single-pool derived" path
+          }
+        } catch {
+          setVolumeError(true);
         }
-        setVolumeLoaded(true);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load stats.");
