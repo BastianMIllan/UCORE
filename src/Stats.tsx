@@ -99,13 +99,19 @@ function useReadProvider() {
  * is the BASE token (so we don't accidentally count a pool where UCORE
  * is the QUOTE in some weird inverse pairing).
  */
-async function fetchTokenVolume(): Promise<{ volumeUsd: number; pairCount: number }> {
+async function fetchTokenVolume(): Promise<{ volumeUsd: number; pairCount: number; failed: boolean }> {
+  // Hard 8-second timeout. If Dexscreener / the user's network / Brave shields
+  // block the request, we give up and fall back rather than leaving the card
+  // stuck in "Aggregating…" forever.
+  const ctrl = new AbortController();
+  const timeoutId = setTimeout(() => ctrl.abort(), 8_000);
   try {
     const res = await fetch(
       `https://api.dexscreener.com/latest/dex/tokens/${CONTRACTS.token}`,
-      { headers: { Accept: "application/json" } },
+      { headers: { Accept: "application/json" }, signal: ctrl.signal },
     );
-    if (!res.ok) return { volumeUsd: 0, pairCount: 0 };
+    clearTimeout(timeoutId);
+    if (!res.ok) return { volumeUsd: 0, pairCount: 0, failed: true };
     const data = (await res.json()) as { pairs?: DexscreenerPair[] };
     const pairs = data.pairs ?? [];
     const tokenLower = CONTRACTS.token.toLowerCase();
@@ -119,9 +125,11 @@ async function fetchTokenVolume(): Promise<{ volumeUsd: number; pairCount: numbe
         pairCount += 1;
       }
     }
-    return { volumeUsd, pairCount };
-  } catch {
-    return { volumeUsd: 0, pairCount: 0 };
+    return { volumeUsd, pairCount, failed: false };
+  } catch (err) {
+    clearTimeout(timeoutId);
+    console.warn("[stats] Dexscreener volume fetch failed:", err);
+    return { volumeUsd: 0, pairCount: 0, failed: true };
   }
 }
 
@@ -142,6 +150,10 @@ function Stats() {
   // view reads. Lets the page render most cards in ~1s instead of blocking
   // everything on the 10–15s scan.
   const [volumeLoaded, setVolumeLoaded] = useState(false);
+  // Tracks whether the Dexscreener fetch returned a usable value. If it
+  // errored / timed out / was blocked, we surface a fallback link so the
+  // card has a route forward instead of just sitting on $0.
+  const [volumeError, setVolumeError] = useState(false);
   const [error, setError] = useState<string>("");
 
   const correctNetwork = chainId === null || chainId === MAINNET_CHAIN_ID;
@@ -209,10 +221,13 @@ function Stats() {
         // ----- Phase 2: token-level volume (Dexscreener aggregate) -----
         // Independent of the on-chain provider — uses Dexscreener's HTTP API.
         // Returns total 24h USD volume across every UCORE pool / DEX.
-        const { volumeUsd, pairCount } = await fetchTokenVolume();
+        // Always flips volumeLoaded=true so the card never gets stuck on
+        // "Aggregating…" — even on network failure / shield block / timeout.
+        const { volumeUsd, pairCount, failed } = await fetchTokenVolume();
         if (cancelled) return;
         setData((prev) => ({ ...prev, volumeUsd, pairCount }));
         setVolumeLoaded(true);
+        if (failed) setVolumeError(true);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load stats.");
@@ -327,14 +342,20 @@ function Stats() {
             icon={<Activity />}
             label="Total volume (24h)"
             value={
-              volumeLoaded
-                ? `$${data.volumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
-                : "—"
+              !volumeLoaded
+                ? "—"
+                : volumeError || data.volumeUsd === 0
+                  ? "View on Dexscreener →"
+                  : `$${data.volumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
             }
             note={
-              volumeLoaded
-                ? `Across ${fmtNum(data.pairCount)} pool${data.pairCount === 1 ? "" : "s"} on every DEX trading $UCORE`
-                : "Aggregating pool volume…"
+              !volumeLoaded
+                ? "Aggregating pool volume…"
+                : volumeError
+                  ? "Browser shield blocked the volume API — click value to open Dexscreener"
+                  : data.volumeUsd === 0
+                    ? "No 24h volume reported yet"
+                    : `Across ${fmtNum(data.pairCount)} pool${data.pairCount === 1 ? "" : "s"} on every DEX trading $UCORE`
             }
           />
           <Metric
