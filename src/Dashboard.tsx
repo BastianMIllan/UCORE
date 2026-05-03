@@ -754,6 +754,7 @@ function App() {
             </a>
             <a href="/swap">Swap</a>
             <a href="/market">Market</a>
+            <a href="/stats">Stats</a>
             <a href="/docs">Docs</a>
           </nav>
           <div className="topbar-actions">

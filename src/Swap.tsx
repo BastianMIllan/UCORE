@@ -55,6 +55,7 @@ function Swap() {
               Swap
             </a>
             <a href="/market">Market</a>
+            <a href="/stats">Stats</a>
             <a href="/docs">Docs</a>
           </nav>
           <div className="swap-nav-actions">

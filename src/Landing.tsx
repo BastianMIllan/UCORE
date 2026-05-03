@@ -226,6 +226,7 @@ function Landing() {
             <a href="/dashboard">Dashboard</a>
             <a href="/swap">Swap</a>
             <a href="/market">Market</a>
+            <a href="/stats">Stats</a>
             <a href="/docs">Docs</a>
           </nav>
           <div className="landing-nav-actions landing-nav-spacer" aria-hidden="true" />
@@ -481,6 +482,7 @@ function Landing() {
             <a href="/dashboard">Dashboard</a>
             <a href="/swap">Swap</a>
             <a href="/market">Market</a>
+            <a href="/stats">Stats</a>
             <a href="#protocol">Protocol</a>
           </div>
           <div className="landing-footer-col">

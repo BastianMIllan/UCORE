@@ -1,8 +1,9 @@
-import { BookOpen, Home, LayoutDashboard, Repeat, ShoppingBag } from "lucide-react";
+import { Activity, BookOpen, Home, LayoutDashboard, Repeat, ShoppingBag } from "lucide-react";
 import Docs from "./Docs";
 import Dashboard from "./Dashboard";
 import Landing from "./Landing";
 import Market from "./Market";
+import Stats from "./Stats";
 import Swap from "./Swap";
 
 const backgroundTokens = [
@@ -48,6 +49,7 @@ function MobileBottomNav({ currentPath }: { currentPath: string }) {
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p.startsWith("/dashboard") },
     { href: "/swap", label: "Swap", icon: Repeat, match: (p: string) => p.startsWith("/swap") },
     { href: "/market", label: "Market", icon: ShoppingBag, match: (p: string) => p.startsWith("/market") },
+    { href: "/stats", label: "Stats", icon: Activity, match: (p: string) => p.startsWith("/stats") },
     { href: "/docs", label: "Docs", icon: BookOpen, match: (p: string) => p.startsWith("/docs") },
   ];
 
@@ -78,7 +80,17 @@ function MobileBottomNav({ currentPath }: { currentPath: string }) {
 function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   const Page =
-    path === "/dashboard" ? Dashboard : path === "/swap" ? Swap : path === "/market" ? Market : path === "/docs" ? Docs : Landing;
+    path === "/dashboard"
+      ? Dashboard
+      : path === "/swap"
+        ? Swap
+        : path === "/market"
+          ? Market
+          : path === "/stats"
+            ? Stats
+            : path === "/docs"
+              ? Docs
+              : Landing;
   return (
     <>
       <FloatingTokenBackground />

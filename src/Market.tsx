@@ -242,6 +242,7 @@ function Market() {
             <a className="is-active" href="/market" aria-current="page">
               Market
             </a>
+            <a href="/stats">Stats</a>
             <a href="/docs">Docs</a>
           </nav>
           <div className="market-nav-actions">

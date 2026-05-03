@@ -52,6 +52,7 @@ function Docs() {
             <a href="/dashboard">Dashboard</a>
             <a href="/swap">Swap</a>
             <a href="/market">Market</a>
+            <a href="/stats">Stats</a>
             <a className="is-active" href="/docs" aria-current="page">
               Docs
             </a>
@@ -364,6 +365,7 @@ function Docs() {
             <a href="/dashboard">Dashboard</a>
             <a href="/swap">Swap</a>
             <a href="/market">Market</a>
+            <a href="/stats">Stats</a>
             <a href="/docs">Docs</a>
             <a href="https://x.com/unicorev4" target="_blank" rel="noreferrer">
               X / Twitter <ExternalLink size={11} strokeWidth={2.2} />
