@@ -1,8 +1,12 @@
 import { useCallback, useMemo, useState } from "react";
 import { ArrowRight, Check, Copy, ExternalLink, Wallet } from "lucide-react";
+import { CONTRACTS } from "./contracts";
 import { shortAddress, useWallet } from "./useWallet";
 
-const SWAP_TOKEN_ADDRESS = "0x0000000";
+// Pull token address from the single source of truth (contracts.ts) so a redeploy
+// only requires updating one constant — Uniswap link, Etherscan link, and the
+// copy-to-clipboard chip all stay in sync.
+const SWAP_TOKEN_ADDRESS = CONTRACTS.token;
 const UNISWAP_URL = `https://app.uniswap.org/swap?inputCurrency=ETH&outputCurrency=${SWAP_TOKEN_ADDRESS}`;
 const ETHERSCAN_URL = `https://etherscan.io/token/${SWAP_TOKEN_ADDRESS}`;
 
