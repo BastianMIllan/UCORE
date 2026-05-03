@@ -151,6 +151,10 @@ function Stats() {
   const getProvider = useReadProvider();
 
   const [data, setData] = useState<StatsData>(EMPTY);
+  // `volumeLoaded` tracks the slow Swap-event scan separately from the cheap
+  // view reads. Lets the page render most cards in ~1s instead of blocking
+  // everything on the 10–15s scan.
+  const [volumeLoaded, setVolumeLoaded] = useState(false);
   const [error, setError] = useState<string>("");
 
   const correctNetwork = chainId === null || chainId === MAINNET_CHAIN_ID;
@@ -162,7 +166,7 @@ function Stats() {
         const provider = await getProvider();
         const token = new ethers.Contract(CONTRACTS.token, TOKEN_ABI, provider);
 
-        // 1. Cheap reads — single-shot view calls.
+        // ----- Phase 1: cheap on-chain view reads (parallel, ~500ms) -----
         const [
           totalSupplyRaw,
           totalMintedRaw,
@@ -177,10 +181,10 @@ function Stats() {
           provider.getBalance(CONTRACTS.hook),
         ]);
 
-        // 2. ERC-6909 claim balance for ETH (id=0) on PoolManager keyed to hook.
-        //    This is tax that has been pulled into PoolManager as a claim but not yet
-        //    redeemed → physical ETH → forwarded to token. Reading it lets us show
-        //    the TRUE accumulated tax, not just what's already been normalize()'d.
+        // ERC-6909 claim balance for ETH (id=0) on PoolManager keyed to hook.
+        // Tax that's been pulled as a claim but not yet redeemed → physical ETH
+        // → forwarded to token. Reading it lets us show the TRUE accumulated
+        // tax, not just the already-normalize()'d portion.
         let hookClaimsRaw = 0n;
         try {
           const pm = new ethers.Contract(
@@ -193,9 +197,6 @@ function Stats() {
           // optional — falls through with 0
         }
 
-        // 3. Heavy read — historical Swap events for volume.
-        const { volume, count } = await fetchVolume(provider);
-
         if (cancelled) return;
 
         const totalMinted = Number(totalMintedRaw);
@@ -204,9 +205,10 @@ function Stats() {
         const rewardsDeposited = rewardsDepositedRaw as bigint;
         const rewardsPending = (hookEthBalRaw as bigint) + hookClaimsRaw;
 
+        // First state push — every card except Volume can render now.
         setData({
-          volumeEth: volume,
-          swapCount: count,
+          volumeEth: 0n,
+          swapCount: 0,
           burnedObjects: burned,
           totalMinted,
           activeObjects: active,
@@ -217,6 +219,12 @@ function Stats() {
           loaded: true,
         });
         setError("");
+
+        // ----- Phase 2: heavy historical Swap event scan (background) -----
+        const { volume, count } = await fetchVolume(provider);
+        if (cancelled) return;
+        setData((prev) => ({ ...prev, volumeEth: volume, swapCount: count }));
+        setVolumeLoaded(true);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load stats.");
@@ -229,7 +237,15 @@ function Stats() {
     };
   }, [getProvider]);
 
-  const fmtEth = (wei: bigint) => formatUnits(wei, 18, 4);
+  // ETH amounts: trim trailing zeros, keep up to 4 decimals, ALWAYS comma-group
+  // the integer part (so 10000 reads as 10,000). Plain `formatUnits` skips the
+  // grouping which made the supply card look like a bug.
+  const fmtEth = (wei: bigint) => {
+    const raw = formatUnits(wei, 18, 4);
+    const [whole, frac] = raw.split(".");
+    const grouped = Number(whole).toLocaleString();
+    return frac ? `${grouped}.${frac}` : grouped;
+  };
   const fmtNum = (n: number) => n.toLocaleString();
 
   return (
@@ -291,7 +307,13 @@ function Stats() {
                   <h1>Stats</h1>
                   <p>
                     <span>Live protocol telemetry</span>
-                    <span>{data.loaded ? `${fmtNum(data.swapCount)} swaps tracked` : "Loading…"}</span>
+                    <span>
+                      {volumeLoaded
+                        ? `${fmtNum(data.swapCount)} swaps tracked`
+                        : data.loaded
+                          ? "Scanning swap history…"
+                          : "Loading…"}
+                    </span>
                     <span>{data.loaded ? `${fmtNum(data.activeObjects)} active objects` : "—"}</span>
                     <a href={`https://etherscan.io/address/${CONTRACTS.token}`} target="_blank" rel="noreferrer">
                       Token contract <ExternalLink size={11} strokeWidth={2.3} />
@@ -309,9 +331,9 @@ function Stats() {
           <Metric
             icon={<Activity />}
             label="Total volume"
-            value={data.loaded ? `${fmtEth(data.volumeEth)} ETH` : "—"}
+            value={volumeLoaded ? `${fmtEth(data.volumeEth)} ETH` : "—"}
             note={
-              data.loaded
+              volumeLoaded
                 ? `${fmtNum(data.swapCount)} swaps since launch`
                 : "Scanning swap history…"
             }
