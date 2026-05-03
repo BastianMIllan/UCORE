@@ -19,9 +19,15 @@ import { WalletNavButton } from "./WalletNavButton";
 
 // ---- on-chain constants ----------------------------------------------------
 
-// v4 PoolManager — only used now for reading the hook's ERC-6909 claim balance
-// (the unredeemed-tax pile that bumps the "pending" portion of rewards).
+// v4 PoolManager — used for reading hook ERC-6909 claims (unredeemed tax that
+// bumps "pending" rewards) AND for the on-chain Swap-event volume fallback
+// when the Dexscreener API is blocked client-side (e.g. Brave Shields).
 const POOL_MANAGER = "0x000000000004444c5dc75cB358380D2e3dE08A90";
+// poolId for our ETH/UCORE/1%/200/hook v4 pool. Used by the fallback scanner.
+const POOL_ID = "0xd7548773775d7d8c65bec6b615e907a06784e43b263a5db06d89e5dc665a1ed5";
+const SWAP_TOPIC = ethers.id("Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)");
+// Block where UnicoreToken was deployed — start of all swap history.
+const DEPLOY_BLOCK = 25011725n;
 
 // Read-only RPC fallback used when a user lands on /stats without a wallet
 // connected. Single eth_call workload (token + PoolManager view reads).
@@ -138,6 +144,77 @@ type DexscreenerPair = {
   volume?: { h24?: number };
 };
 
+/**
+ * On-chain fallback: scan v4 PoolManager Swap events for our poolId, sum
+ * |amount0| (ETH side). Single-pool only (no cross-DEX aggregation), but
+ * always works because it goes through the user's existing RPC connection
+ * — no third-party API to block.
+ *
+ * Returns volume in ETH wei. Caller converts to USD if it has an ETH price.
+ */
+async function fetchPoolVolumeFromChain(provider: ethers.Provider): Promise<bigint> {
+  let volume = 0n;
+  let head: bigint;
+  try {
+    head = BigInt(await provider.getBlockNumber());
+  } catch {
+    return 0n;
+  }
+  // Walk in 5000-block windows — any public RPC handles this.
+  const CHUNK = 5000n;
+  for (let from = DEPLOY_BLOCK; from <= head; from += CHUNK + 1n) {
+    const to = from + CHUNK > head ? head : from + CHUNK;
+    let logs: ethers.Log[];
+    try {
+      logs = await provider.getLogs({
+        address: POOL_MANAGER,
+        topics: [SWAP_TOPIC, POOL_ID],
+        fromBlock: Number(from),
+        toBlock: Number(to),
+      });
+    } catch {
+      continue; // skip flaky window
+    }
+    for (const log of logs) {
+      try {
+        const decoded = ethers.AbiCoder.defaultAbiCoder().decode(
+          ["int128", "int128", "uint160", "uint128", "int24", "uint24"],
+          log.data,
+        );
+        const amount0 = decoded[0] as bigint;
+        volume += amount0 < 0n ? -amount0 : amount0;
+      } catch {
+        // malformed log; skip
+      }
+    }
+  }
+  return volume;
+}
+
+/**
+ * Spot ETH/USD price for converting on-chain volume (in ETH) to USD when the
+ * Dexscreener fetch is blocked. Uses a public CoinGecko endpoint (no key,
+ * permissive CORS). Falls back to ~$2300 hardcode if even this fails so the
+ * card always has a number.
+ */
+async function fetchEthUsdPrice(): Promise<number> {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 5_000);
+  try {
+    const r = await fetch(
+      "https://api.coingecko.com/api/v3/simple/price?ids=ethereum&vs_currencies=usd",
+      { signal: ctrl.signal },
+    );
+    clearTimeout(t);
+    if (!r.ok) return 2300;
+    const d = (await r.json()) as { ethereum?: { usd?: number } };
+    return Number(d.ethereum?.usd ?? 2300);
+  } catch {
+    clearTimeout(t);
+    return 2300;
+  }
+}
+
 // ---- main page -------------------------------------------------------------
 
 function Stats() {
@@ -218,16 +295,27 @@ function Stats() {
         });
         setError("");
 
-        // ----- Phase 2: token-level volume (Dexscreener aggregate) -----
-        // Independent of the on-chain provider — uses Dexscreener's HTTP API.
-        // Returns total 24h USD volume across every UCORE pool / DEX.
-        // Always flips volumeLoaded=true so the card never gets stuck on
-        // "Aggregating…" — even on network failure / shield block / timeout.
-        const { volumeUsd, pairCount, failed } = await fetchTokenVolume();
+        // ----- Phase 2: volume — Dexscreener primary, on-chain fallback -----
+        // Always flips volumeLoaded=true so the card never sits stuck.
+        const ds = await fetchTokenVolume();
         if (cancelled) return;
-        setData((prev) => ({ ...prev, volumeUsd, pairCount }));
+        if (!ds.failed && ds.volumeUsd > 0) {
+          // Dexscreener succeeded — show the all-DEX aggregated USD figure.
+          setData((prev) => ({ ...prev, volumeUsd: ds.volumeUsd, pairCount: ds.pairCount }));
+        } else {
+          // Dexscreener blocked / timed out / returned 0 → on-chain fallback.
+          // Single-pool ETH-side volume × spot ETH price → USD figure that
+          // always works because it uses the user's existing RPC connection.
+          const [poolVolWei, ethUsd] = await Promise.all([
+            fetchPoolVolumeFromChain(provider),
+            fetchEthUsdPrice(),
+          ]);
+          if (cancelled) return;
+          const volumeUsd = (Number(poolVolWei) / 1e18) * ethUsd;
+          setData((prev) => ({ ...prev, volumeUsd, pairCount: 1 }));
+          setVolumeError(true); // signals "we used the on-chain fallback"
+        }
         setVolumeLoaded(true);
-        if (failed) setVolumeError(true);
       } catch (e) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : "Failed to load stats.");
@@ -340,22 +428,20 @@ function Stats() {
         <div className="dashboard-stat-strip">
           <Metric
             icon={<Activity />}
-            label="Total volume (24h)"
+            label={volumeError ? "Volume (v4 pool)" : "Total volume (24h)"}
             value={
               !volumeLoaded
                 ? "—"
-                : volumeError || data.volumeUsd === 0
-                  ? "View on Dexscreener →"
-                  : `$${data.volumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                : data.volumeUsd > 0
+                  ? `$${data.volumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                  : "$0"
             }
             note={
               !volumeLoaded
                 ? "Aggregating pool volume…"
                 : volumeError
-                  ? "Browser shield blocked the volume API — click value to open Dexscreener"
-                  : data.volumeUsd === 0
-                    ? "No 24h volume reported yet"
-                    : `Across ${fmtNum(data.pairCount)} pool${data.pairCount === 1 ? "" : "s"} on every DEX trading $UCORE`
+                  ? "On-chain volume from our v4 pool · enable Dexscreener for cross-DEX total"
+                  : `Across ${fmtNum(data.pairCount)} pool${data.pairCount === 1 ? "" : "s"} on every DEX trading $UCORE`
             }
           />
           <Metric
