@@ -181,17 +181,32 @@ export function useWallet(): WalletState {
 
   const connect = useCallback(
     async (wallet?: WalletProvider, desiredChainHex?: string) => {
-      const target = wallet ?? metaMask;
+      // Resolve the target provider with a three-step fallback:
+      //   1. Explicit wallet passed in
+      //   2. EIP-6963 advertised MetaMask
+      //   3. Raw window.ethereum (covers MM Mobile / Trust / Rainbow / Coinbase
+      //      in-app browsers — they all inject window.ethereum but their
+      //      EIP-6963 announce timing varies and may not have fired yet by the
+      //      time the user clicks Connect)
+      let target: WalletProvider | undefined = wallet ?? metaMask;
+      if (!target && typeof window !== "undefined" && window.ethereum) {
+        const injected = window.ethereum;
+        target = {
+          id: providerId(injected, "window-ethereum"),
+          name: providerName(injected),
+          provider: injected,
+        };
+      }
+
       if (!target) {
-        // Mobile users browsing in plain Safari/Chrome have no injected wallet.
-        // Deep-link them into MetaMask Mobile's in-app browser instead of throwing.
-        // Once they're inside that browser, this same code path will succeed
-        // because window.ethereum is then injected.
+        // Plain mobile Safari/Chrome with no wallet at all → deep-link into
+        // MetaMask Mobile's in-app browser. Once inside, this same code path
+        // resolves the injected window.ethereum.
         if (isMobileBrowser() && !hasInjectedProvider()) {
           openInMetaMaskMobile();
           return ""; // navigation away — caller's promise effectively suspends
         }
-        throw new Error("MetaMask was not found.");
+        throw new Error("No wallet found. Install MetaMask, or open this page inside a wallet's in-app browser.");
       }
       setUserDisconnected(false); // explicit reconnect clears the flag
       selectedRef.current = target.provider;
