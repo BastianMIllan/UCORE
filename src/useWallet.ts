@@ -91,12 +91,161 @@ function hasInjectedProvider(): boolean {
 // scheme is `https://metamask.app.link/dapp/<host><path><query>` — MetaMask
 // reads it, opens its mobile app, and navigates its in-app browser to the URL.
 // Inside that browser, window.ethereum is injected and the rest of the flow is
-// identical to desktop. Used as fallback when WalletConnect is not configured.
+// identical to desktop.
 function openInMetaMaskMobile() {
   if (typeof window === "undefined") return;
   const { host, pathname, search } = window.location;
   const target = `https://metamask.app.link/dapp/${host}${pathname}${search}`;
   window.location.href = target;
+}
+
+// Per-wallet mobile deep-link generators. Each entry returns a URL that
+// launches the wallet's mobile app and navigates its built-in browser to the
+// dApp. Inside that browser, window.ethereum is injected by the wallet and the
+// regular connect flow takes over.
+//
+// Used by `showMobileWalletPicker()` below as the no-config fallback when
+// WalletConnect's project ID is not set. Covers ~95% of mobile-wallet usage.
+function buildWalletDeepLinks(): Array<{ id: string; name: string; emoji: string; url: string }> {
+  if (typeof window === "undefined") return [];
+  const { host, pathname, search } = window.location;
+  const path = `${pathname}${search}`;
+  const fullHttps = `https://${host}${path}`;
+  const encoded = encodeURIComponent(fullHttps);
+  return [
+    {
+      id: "metamask",
+      name: "MetaMask",
+      emoji: "🦊",
+      url: `https://metamask.app.link/dapp/${host}${path}`,
+    },
+    {
+      id: "trust",
+      name: "Trust Wallet",
+      emoji: "🛡️",
+      url: `https://link.trustwallet.com/open_url?coin_id=60&url=${encoded}`,
+    },
+    {
+      id: "coinbase",
+      name: "Coinbase Wallet",
+      emoji: "🟦",
+      url: `https://go.cb-w.com/dapp?cb_url=${encoded}`,
+    },
+    {
+      id: "rainbow",
+      name: "Rainbow",
+      emoji: "🌈",
+      url: `https://rnbwapp.com/${host}${path}`,
+    },
+    {
+      id: "phantom",
+      name: "Phantom",
+      emoji: "👻",
+      url: `https://phantom.app/ul/browse/${encoded}?ref=${encoded}`,
+    },
+  ];
+}
+
+// Vanilla-DOM wallet picker. Opens a styled overlay with buttons for each
+// supported wallet, returns a Promise that resolves with the selected wallet's
+// deep-link URL (or rejects if user closes the picker). Built with raw DOM so
+// it works without touching React JSX — keeps the connect flow self-contained.
+function showMobileWalletPicker(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (typeof document === "undefined") {
+      reject(new Error("No document"));
+      return;
+    }
+
+    const overlay = document.createElement("div");
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-label", "Choose a wallet");
+    Object.assign(overlay.style, {
+      position: "fixed",
+      inset: "0",
+      zIndex: "100000",
+      background: "rgba(0,0,0,0.78)",
+      display: "flex",
+      alignItems: "flex-end",
+      justifyContent: "center",
+      backdropFilter: "blur(8px)",
+      fontFamily: "Inter, system-ui, sans-serif",
+    });
+
+    const sheet = document.createElement("div");
+    Object.assign(sheet.style, {
+      background: "#0e0e10",
+      color: "#f5f5f7",
+      borderTop: "1px solid rgba(255,255,255,0.08)",
+      borderRadius: "20px 20px 0 0",
+      width: "100%",
+      maxWidth: "480px",
+      padding: "20px 18px 28px",
+      boxShadow: "0 -10px 40px rgba(0,0,0,0.5)",
+    });
+    sheet.innerHTML = `
+      <div style="width:36px;height:4px;background:rgba(255,255,255,0.18);border-radius:99px;margin:0 auto 14px;"></div>
+      <h3 style="margin:0 0 4px;font-size:1.05rem;font-weight:600;text-align:center;">Connect a wallet</h3>
+      <p style="margin:0 0 18px;font-size:0.82rem;color:rgba(255,255,255,0.55);text-align:center;line-height:1.4;">
+        Pick the wallet you have installed. We'll open it so you can sign.
+      </p>
+    `;
+
+    for (const w of buildWalletDeepLinks()) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.innerHTML = `<span style="font-size:1.4rem">${w.emoji}</span><span>${w.name}</span>`;
+      Object.assign(btn.style, {
+        display: "flex",
+        alignItems: "center",
+        gap: "12px",
+        width: "100%",
+        padding: "14px 16px",
+        marginBottom: "8px",
+        background: "rgba(255,255,255,0.04)",
+        border: "1px solid rgba(255,255,255,0.08)",
+        borderRadius: "14px",
+        color: "#f5f5f7",
+        fontSize: "0.95rem",
+        fontWeight: "500",
+        cursor: "pointer",
+        textAlign: "left",
+      });
+      btn.onclick = () => {
+        document.body.removeChild(overlay);
+        resolve(w.url);
+      };
+      sheet.appendChild(btn);
+    }
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.textContent = "Cancel";
+    Object.assign(cancel.style, {
+      width: "100%",
+      padding: "12px 16px",
+      marginTop: "10px",
+      background: "transparent",
+      border: "none",
+      color: "rgba(255,255,255,0.5)",
+      fontSize: "0.9rem",
+      cursor: "pointer",
+    });
+    cancel.onclick = () => {
+      document.body.removeChild(overlay);
+      reject(new Error("User cancelled wallet pick"));
+    };
+    sheet.appendChild(cancel);
+
+    overlay.appendChild(sheet);
+    overlay.onclick = (event) => {
+      if (event.target === overlay) {
+        document.body.removeChild(overlay);
+        reject(new Error("User dismissed wallet picker"));
+      }
+    };
+    document.body.appendChild(overlay);
+  });
 }
 
 // WalletConnect v2 — universal multi-wallet support. When the user has no
@@ -267,10 +416,19 @@ export function useWallet(): WalletState {
       }
 
       if (!target) {
-        // No injected, no WalletConnect — last fallback.
+        // No injected wallet, no WalletConnect — open the multi-wallet picker.
+        // Works without ANY env var setup; covers MetaMask, Trust, Coinbase,
+        // Rainbow, Phantom mobile in-app browsers via per-wallet deep links.
         if (isMobileBrowser() && !hasInjectedProvider()) {
-          openInMetaMaskMobile();
-          return ""; // navigation away — caller's promise effectively suspends
+          try {
+            const deepLink = await showMobileWalletPicker();
+            window.location.href = deepLink;
+            return ""; // navigation away — caller's promise effectively suspends
+          } catch {
+            // user cancelled / dismissed — fall through to MM-only as last resort
+            openInMetaMaskMobile();
+            return "";
+          }
         }
         throw new Error("No wallet found. Install MetaMask, or open this page inside a wallet's in-app browser.");
       }
