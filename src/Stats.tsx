@@ -319,6 +319,13 @@ function Stats() {
                       Token contract <ExternalLink size={11} strokeWidth={2.3} />
                     </a>
                   </p>
+                  <p style={{ marginTop: "0.4rem", fontSize: "0.78rem", opacity: 0.75, maxWidth: "62ch", lineHeight: 1.5 }}>
+                    Each whole UCORE in a wallet auto-mints a reward-earning slot. When that
+                    UCORE is transferred or sold, the slot closes; a fresh slot mints in the
+                    next holder's wallet. Total supply stays fixed at 10,000 UCORE — but
+                    lifetime slot mints climb with every trade because slots cycle as
+                    tokens move between wallets.
+                  </p>
                 </div>
               </div>
             </div>
@@ -340,11 +347,11 @@ function Stats() {
           />
           <Metric
             icon={<Flame />}
-            label="Objects burned"
-            value={data.loaded ? fmtNum(data.burnedObjects) : "—"}
+            label="Lifetime slot mints"
+            value={data.loaded ? fmtNum(data.totalMinted) : "—"}
             note={
               data.loaded
-                ? `${fmtNum(data.totalMinted)} total mints · ${fmtNum(data.activeObjects)} active`
+                ? `${fmtNum(data.activeObjects)} currently active · ${fmtNum(data.burnedObjects)} closed (token was transferred away)`
                 : "Reading on-chain registry…"
             }
           />
@@ -365,7 +372,7 @@ function Stats() {
             icon={<Layers3 />}
             label="Total supply"
             value={data.loaded ? `${fmtEth(data.totalSupply)} UCORE` : "—"}
-            note="Fixed at launch · no minting beyond cap"
+            note="Fixed cap · token supply never changes"
           />
           <Metric
             icon={<Gem />}
@@ -373,7 +380,7 @@ function Stats() {
             value={data.loaded ? fmtNum(data.activeObjects) : "—"}
             note={
               data.loaded
-                ? `${((data.activeObjects / Math.max(1, data.totalMinted)) * 100).toFixed(1)}% of all mints still live`
+                ? "Earning ETH right now · 1 slot per whole UCORE held"
                 : "Computing share…"
             }
           />
