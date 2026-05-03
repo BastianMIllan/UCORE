@@ -17,50 +17,39 @@ import { CONTRACTS, MAINNET_CHAIN_HEX, MAINNET_CHAIN_ID, TOKEN_ABI } from "./con
 import { formatUnits, shortAddress, useWallet } from "./useWallet";
 import { WalletNavButton } from "./WalletNavButton";
 
-// ---- on-chain constants (single source of truth: contracts.ts) -------------
+// ---- on-chain constants ----------------------------------------------------
 
+// v4 PoolManager — only used now for reading the hook's ERC-6909 claim balance
+// (the unredeemed-tax pile that bumps the "pending" portion of rewards).
 const POOL_MANAGER = "0x000000000004444c5dc75cB358380D2e3dE08A90";
-// poolId = keccak(abi.encode(PoolKey)) for our ETH/UCORE/1%/200/hook pool.
-// Recomputed once at deploy and pasted here so we don't pay an extra RPC each visit.
-const POOL_ID = "0xd7548773775d7d8c65bec6b615e907a06784e43b263a5db06d89e5dc665a1ed5";
-// Block where UnicoreToken was deployed — start of all relevant history.
-const DEPLOY_BLOCK = 25011725n;
-
-// v4 PoolManager Swap event:
-// event Swap(PoolId indexed id, address indexed sender, int128 amount0, int128 amount1,
-//            uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)
-const SWAP_TOPIC = ethers.id("Swap(bytes32,address,int128,int128,uint160,uint128,int24,uint24)");
 
 // Read-only RPC fallback used when a user lands on /stats without a wallet
-// connected. Same payload either way — we only call eth_call / eth_getLogs.
+// connected. Single eth_call workload (token + PoolManager view reads).
 const PUBLIC_RPC = "https://ethereum-rpc.publicnode.com";
-
-// Max blocks per getLogs request. Public RPCs typically cap at 10k; we go a bit
-// under to be safe. The page chunks history into N parallel calls.
-const LOGS_CHUNK = 9000n;
 
 // ---- data shapes -----------------------------------------------------------
 
 type StatsData = {
-  volumeEth: bigint;          // sum of |amount0| across all our pool's Swap events
-  swapCount: number;          // how many swaps ever
+  // Volume across ALL pools / all DEXes that trade UCORE (aggregated by
+  // Dexscreener). USD-denominated since pools can be paired with ETH, USDC,
+  // etc. — single token-level figure that captures the full market activity.
+  volumeUsd: number;
+  pairCount: number;          // how many pools trade UCORE
   burnedObjects: number;      // closed slots (transferred / sold), still accounted for
   totalMinted: number;        // every slot ever born
   activeObjects: number;      // currently held by non-LP wallets
-  rewardsTotal: bigint;       // totalDepositedRewards + hook ETH + hook ERC-6909 claims
-  rewardsDeposited: bigint;   // already pushed via normalize()
+  rewardsDeposited: bigint;   // already pushed to holders via normalize() — the headline
   rewardsPending: bigint;     // sitting in hook waiting for next normalize
   totalSupply: bigint;
   loaded: boolean;
 };
 
 const EMPTY: StatsData = {
-  volumeEth: 0n,
-  swapCount: 0,
+  volumeUsd: 0,
+  pairCount: 0,
   burnedObjects: 0,
   totalMinted: 0,
   activeObjects: 0,
-  rewardsTotal: 0n,
   rewardsDeposited: 0n,
   rewardsPending: 0n,
   totalSupply: 0n,
@@ -97,51 +86,49 @@ function useReadProvider() {
   }, [wallet]);
 }
 
-// ---- volume scanner --------------------------------------------------------
+// ---- token-level volume (aggregated across ALL pools / DEXes) -------------
 
 /**
- * Walk all Swap events on the PoolManager filtered by our poolId, sum |amount0|.
- * Chunks into LOGS_CHUNK windows because most public RPCs cap getLogs at ~10k blocks.
+ * Sum 24h USD volume across every pair on every DEX that trades UCORE,
+ * via Dexscreener's public aggregator. This gives a true "token volume"
+ * figure rather than just our v4 pool — third parties may have spun up
+ * additional pools (different fee tiers, USDC pairs, secondary DEXes)
+ * and they all contribute to the token's true trading activity.
+ *
+ * Dexscreener returns multiple pairs; we filter to the ones where UCORE
+ * is the BASE token (so we don't accidentally count a pool where UCORE
+ * is the QUOTE in some weird inverse pairing).
  */
-async function fetchVolume(provider: ethers.Provider): Promise<{ volume: bigint; count: number }> {
-  const head = BigInt(await provider.getBlockNumber());
-  const ranges: Array<[bigint, bigint]> = [];
-  for (let from = DEPLOY_BLOCK; from <= head; from += LOGS_CHUNK + 1n) {
-    const to = from + LOGS_CHUNK > head ? head : from + LOGS_CHUNK;
-    ranges.push([from, to]);
-  }
-
-  // Run chunks sequentially — keeps memory and rate-limit pressure low.
-  let volume = 0n;
-  let count = 0;
-  for (const [from, to] of ranges) {
-    let logs: ethers.Log[];
-    try {
-      logs = await provider.getLogs({
-        address: POOL_MANAGER,
-        topics: [SWAP_TOPIC, POOL_ID],
-        fromBlock: Number(from),
-        toBlock: Number(to),
-      });
-    } catch {
-      continue; // RPC hiccup — skip this window; total will be slightly under-reported but page still loads
-    }
-    for (const log of logs) {
-      try {
-        const decoded = ethers.AbiCoder.defaultAbiCoder().decode(
-          ["int128", "int128", "uint160", "uint128", "int24", "uint24"],
-          log.data,
-        );
-        const amount0 = decoded[0] as bigint;
-        volume += amount0 < 0n ? -amount0 : amount0;
-        count += 1;
-      } catch {
-        // malformed log; skip
+async function fetchTokenVolume(): Promise<{ volumeUsd: number; pairCount: number }> {
+  try {
+    const res = await fetch(
+      `https://api.dexscreener.com/latest/dex/tokens/${CONTRACTS.token}`,
+      { headers: { Accept: "application/json" } },
+    );
+    if (!res.ok) return { volumeUsd: 0, pairCount: 0 };
+    const data = (await res.json()) as { pairs?: DexscreenerPair[] };
+    const pairs = data.pairs ?? [];
+    const tokenLower = CONTRACTS.token.toLowerCase();
+    let volumeUsd = 0;
+    let pairCount = 0;
+    for (const pair of pairs) {
+      if (pair.baseToken?.address?.toLowerCase() !== tokenLower) continue;
+      const v = Number(pair.volume?.h24 ?? 0);
+      if (Number.isFinite(v) && v > 0) {
+        volumeUsd += v;
+        pairCount += 1;
       }
     }
+    return { volumeUsd, pairCount };
+  } catch {
+    return { volumeUsd: 0, pairCount: 0 };
   }
-  return { volume, count };
 }
+
+type DexscreenerPair = {
+  baseToken?: { address?: string };
+  volume?: { h24?: number };
+};
 
 // ---- main page -------------------------------------------------------------
 
@@ -207,12 +194,11 @@ function Stats() {
 
         // First state push — every card except Volume can render now.
         setData({
-          volumeEth: 0n,
-          swapCount: 0,
+          volumeUsd: 0,
+          pairCount: 0,
           burnedObjects: burned,
           totalMinted,
           activeObjects: active,
-          rewardsTotal: rewardsDeposited + rewardsPending,
           rewardsDeposited,
           rewardsPending,
           totalSupply: totalSupplyRaw as bigint,
@@ -220,10 +206,12 @@ function Stats() {
         });
         setError("");
 
-        // ----- Phase 2: heavy historical Swap event scan (background) -----
-        const { volume, count } = await fetchVolume(provider);
+        // ----- Phase 2: token-level volume (Dexscreener aggregate) -----
+        // Independent of the on-chain provider — uses Dexscreener's HTTP API.
+        // Returns total 24h USD volume across every UCORE pool / DEX.
+        const { volumeUsd, pairCount } = await fetchTokenVolume();
         if (cancelled) return;
-        setData((prev) => ({ ...prev, volumeEth: volume, swapCount: count }));
+        setData((prev) => ({ ...prev, volumeUsd, pairCount }));
         setVolumeLoaded(true);
       } catch (e) {
         if (!cancelled) {
@@ -309,9 +297,9 @@ function Stats() {
                     <span>Live protocol telemetry</span>
                     <span>
                       {volumeLoaded
-                        ? `${fmtNum(data.swapCount)} swaps tracked`
+                        ? `${fmtNum(data.pairCount)} pool${data.pairCount === 1 ? "" : "s"} tracked`
                         : data.loaded
-                          ? "Scanning swap history…"
+                          ? "Aggregating pool volume…"
                           : "Loading…"}
                     </span>
                     <span>{data.loaded ? `${fmtNum(data.activeObjects)} active objects` : "—"}</span>
@@ -337,12 +325,16 @@ function Stats() {
         <div className="dashboard-stat-strip">
           <Metric
             icon={<Activity />}
-            label="Total volume"
-            value={volumeLoaded ? `${fmtEth(data.volumeEth)} ETH` : "—"}
+            label="Total volume (24h)"
+            value={
+              volumeLoaded
+                ? `$${data.volumeUsd.toLocaleString(undefined, { maximumFractionDigits: 0 })}`
+                : "—"
+            }
             note={
               volumeLoaded
-                ? `${fmtNum(data.swapCount)} swaps since launch`
-                : "Scanning swap history…"
+                ? `Across ${fmtNum(data.pairCount)} pool${data.pairCount === 1 ? "" : "s"} on every DEX trading $UCORE`
+                : "Aggregating pool volume…"
             }
           />
           <Metric
@@ -357,12 +349,12 @@ function Stats() {
           />
           <Metric
             icon={<Zap />}
-            label="ETH → rewards"
-            value={data.loaded ? `${fmtEth(data.rewardsTotal)} ETH` : "—"}
+            label="ETH pushed to holders"
+            value={data.loaded ? `${fmtEth(data.rewardsDeposited)} ETH` : "—"}
             note={
               data.loaded
-                ? `${fmtEth(data.rewardsDeposited)} distributed · ${fmtEth(data.rewardsPending)} pending`
-                : "Adding hook + distributor balances…"
+                ? `Cumulative tax distributed · ${fmtEth(data.rewardsPending)} ETH pending next push`
+                : "Reading reward distributor…"
             }
           />
         </div>
