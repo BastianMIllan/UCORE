@@ -12,3 +12,33 @@ Policy: https://ucore.art/docs
 # UNICORE token (verified): 0xd4e43c86334940a246daae8908c9b3cfb97c6817
 # UNICORE hook  (verified): 0x80a26a3650d03b6332f0d88450D5c396a2C880Cc
 # Marketplace   (verified): 0xfaaffC9D8316fEB2F55709fEA564161506dc1ee2
+
+# --- Anti-phishing disclosure -------------------------------------------------
+# ucore.art is the official site of the Unicore protocol. This section is
+# published so reviewers (Google Safe Browsing, Brave, antivirus vendors) and
+# end users can quickly verify what this site is and is not.
+#
+# What this site DOES:
+#   * Lets users connect a self-custodial wallet via WalletConnect (EIP-1193)
+#     and standard browser wallet injection. All transactions are explicitly
+#     signed by the user's own wallet on the user's own device.
+#   * Reads on-chain state (balances, slots, rewards) from public Ethereum RPC.
+#   * Displays public on-chain data and links to the verified contracts above.
+#
+# What this site NEVER does:
+#   * Ask for a seed phrase, recovery phrase, mnemonic, or private key.
+#   * Ask the user to download or install software, browser extensions, or
+#     mobile apps.
+#   * Ask the user to upload, scan, or photograph a wallet recovery sheet.
+#   * Impersonate any other brand, exchange, wallet, or protocol.
+#   * Run an "airdrop claim" or "wallet verification" flow that drains funds.
+#     The "Claim rewards" button on /dashboard calls the public, verified
+#     reward distributor on the contracts listed above and only ever
+#     transfers ETH FROM the protocol TO the connected holder.
+#
+# Verified social channels (cross-checked in the homepage JSON-LD `sameAs`):
+#   * X/Twitter:  https://x.com/unicorev4
+#   * Telegram:   https://t.me/unicorev4
+#
+# Suspected phishing or impersonation? Email security@ucore.art with the URL
+# and we will request takedown.
