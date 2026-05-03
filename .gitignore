@@ -1,0 +1,31 @@
+# Dependencies — re-installed via `npm install`
+node_modules/
+.pnp
+.pnp.js
+
+# Build output — rebuilt on each deploy
+dist/
+dist-ssr/
+.vite/
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local env / secrets
+.env
+.env.local
+.env.*.local
+
+# Editor & OS
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*~
+Thumbs.db
+
+# Local dev / scratch files
+tmp-*

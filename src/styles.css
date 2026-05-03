@@ -1,0 +1,529 @@
+:root {
+  color-scheme: dark;
+  --ink: #0a0a0c;
+  --ink-2: #111114;
+  --text: #f5f3ee;
+  --text-2: #c8c5bd;
+  --muted: #8a8780;
+  --tertiary: #5a5853;
+  --accent: #f3b72f;
+  --accent-2: #ffd95a;
+  font-family:
+    "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-feature-settings: "ss01", "cv11";
+  color: var(--text);
+  background: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+:root[data-theme="light"] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--ink);
+}
+
+#root {
+  position: relative;
+  min-height: 100vh;
+  isolation: isolate;
+  background: var(--ink);
+}
+
+#root > main {
+  position: relative;
+  z-index: 1;
+}
+
+.app-token-field {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(60% 50% at 13% 0%, rgba(243, 183, 47, 0.08) 0%, transparent 62%),
+    radial-gradient(50% 50% at 88% 8%, rgba(105, 138, 255, 0.06) 0%, transparent 70%),
+    linear-gradient(180deg, rgba(10, 10, 12, 0.68) 0%, rgba(10, 10, 12, 0.9) 100%),
+    var(--ink);
+}
+
+.app-token-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    radial-gradient(70% 46% at 50% 22%, rgba(10, 10, 12, 0.08), rgba(10, 10, 12, 0.56)),
+    linear-gradient(180deg, rgba(10, 10, 12, 0.18) 0%, rgba(10, 10, 12, 0.62) 100%);
+}
+
+.app-token-float {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  width: clamp(72px, 7vw, 124px);
+  aspect-ratio: 1;
+  border-radius: 8px;
+  opacity: var(--token-opacity, 0.18);
+  filter: blur(0.7px) saturate(0.78) brightness(0.88);
+  object-fit: cover;
+  transform: rotate(var(--token-rotate, 0deg)) translate3d(0, 0, 0);
+  animation: token-bg-dvd var(--token-duration, 28s) linear infinite;
+  user-select: none;
+}
+
+.app-token-float:nth-child(1) {
+  top: 10%;
+  left: 2%;
+  --token-rotate: -4deg;
+  --token-duration: 27s;
+  --token-x1: 24vw;
+  --token-y1: 10vh;
+  --token-x2: 10vw;
+  --token-y2: 32vh;
+  --token-x3: 34vw;
+  --token-y3: 20vh;
+  --token-x4: 18vw;
+  --token-y4: -3vh;
+}
+
+.app-token-float:nth-child(2) {
+  top: 3%;
+  left: 44%;
+  width: clamp(78px, 7.4vw, 132px);
+  --token-rotate: 5deg;
+  --token-duration: 32s;
+  --token-opacity: 0.15;
+  --token-x1: -18vw;
+  --token-y1: 14vh;
+  --token-x2: 14vw;
+  --token-y2: 30vh;
+  --token-x3: -22vw;
+  --token-y3: 42vh;
+  --token-x4: 9vw;
+  --token-y4: 8vh;
+}
+
+.app-token-float:nth-child(3) {
+  top: 18%;
+  right: 2%;
+  --token-rotate: -2deg;
+  --token-duration: 24s;
+  --token-x1: -24vw;
+  --token-y1: 12vh;
+  --token-x2: -8vw;
+  --token-y2: 34vh;
+  --token-x3: -34vw;
+  --token-y3: 24vh;
+  --token-x4: -16vw;
+  --token-y4: -2vh;
+}
+
+.app-token-float:nth-child(4) {
+  top: 38%;
+  left: 3%;
+  width: clamp(80px, 7.8vw, 138px);
+  --token-rotate: 7deg;
+  --token-duration: 35s;
+  --token-opacity: 0.15;
+  --token-x1: 30vw;
+  --token-y1: -18vh;
+  --token-x2: 18vw;
+  --token-y2: 20vh;
+  --token-x3: 42vw;
+  --token-y3: 8vh;
+  --token-x4: 10vw;
+  --token-y4: -8vh;
+}
+
+.app-token-float:nth-child(5) {
+  top: 43%;
+  right: 1%;
+  --token-rotate: -6deg;
+  --token-duration: 29s;
+  --token-x1: -18vw;
+  --token-y1: -14vh;
+  --token-x2: -35vw;
+  --token-y2: 8vh;
+  --token-x3: -12vw;
+  --token-y3: 25vh;
+  --token-x4: -40vw;
+  --token-y4: -6vh;
+}
+
+.app-token-float:nth-child(6) {
+  top: 64%;
+  left: 12%;
+  --token-rotate: -1deg;
+  --token-duration: 31s;
+  --token-opacity: 0.14;
+  --token-x1: 22vw;
+  --token-y1: -10vh;
+  --token-x2: 4vw;
+  --token-y2: 18vh;
+  --token-x3: 38vw;
+  --token-y3: 2vh;
+  --token-x4: 12vw;
+  --token-y4: -24vh;
+}
+
+.app-token-float:nth-child(7) {
+  top: 70%;
+  right: 21%;
+  width: clamp(86px, 8vw, 142px);
+  --token-rotate: 4deg;
+  --token-duration: 37s;
+  --token-x1: -14vw;
+  --token-y1: -22vh;
+  --token-x2: 20vw;
+  --token-y2: -8vh;
+  --token-x3: -20vw;
+  --token-y3: -36vh;
+  --token-x4: 8vw;
+  --token-y4: -18vh;
+}
+
+.app-token-float:nth-child(8) {
+  top: 82%;
+  left: 4%;
+  --token-rotate: 6deg;
+  --token-duration: 26s;
+  --token-opacity: 0.15;
+  --token-x1: 22vw;
+  --token-y1: -20vh;
+  --token-x2: 6vw;
+  --token-y2: -42vh;
+  --token-x3: 36vw;
+  --token-y3: -28vh;
+  --token-x4: 14vw;
+  --token-y4: -8vh;
+}
+
+.app-token-float:nth-child(9) {
+  top: 83%;
+  right: 3%;
+  --token-rotate: -8deg;
+  --token-duration: 30s;
+  --token-x1: -24vw;
+  --token-y1: -18vh;
+  --token-x2: -8vw;
+  --token-y2: -42vh;
+  --token-x3: -34vw;
+  --token-y3: -24vh;
+  --token-x4: -12vw;
+  --token-y4: -8vh;
+}
+
+.app-token-float:nth-child(10) {
+  top: 24%;
+  left: 58%;
+  width: clamp(70px, 6.6vw, 118px);
+  --token-rotate: 3deg;
+  --token-duration: 25s;
+  --token-opacity: 0.14;
+  --token-x1: 20vw;
+  --token-y1: 16vh;
+  --token-x2: -14vw;
+  --token-y2: 30vh;
+  --token-x3: 10vw;
+  --token-y3: 48vh;
+  --token-x4: -18vw;
+  --token-y4: 8vh;
+}
+
+@keyframes token-bg-dvd {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(var(--token-rotate, 0deg));
+  }
+  22% {
+    transform: translate3d(var(--token-x1, 18vw), var(--token-y1, 12vh), 0) rotate(var(--token-rotate, 0deg));
+  }
+  47% {
+    transform: translate3d(var(--token-x2, -10vw), var(--token-y2, 30vh), 0) rotate(var(--token-rotate, 0deg));
+  }
+  72% {
+    transform: translate3d(var(--token-x3, 26vw), var(--token-y3, 18vh), 0) rotate(var(--token-rotate, 0deg));
+  }
+  100% {
+    transform: translate3d(var(--token-x4, 6vw), var(--token-y4, -4vh), 0) rotate(var(--token-rotate, 0deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-token-float {
+    animation: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-token-float {
+    width: 72px;
+    opacity: 0.11;
+    filter: blur(1px) saturate(0.68) brightness(0.8);
+  }
+
+  .app-token-float:nth-child(n + 7) {
+    display: none;
+  }
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ----------------------- wallet dropdown (Dashboard + Market nav) ----------------------- */
+.wallet-menu-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.wallet-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 180px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  gap: 2px;
+  background: rgba(18, 18, 22, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(8px);
+  z-index: 60;
+}
+
+.wallet-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(240, 240, 245, 0.92);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.wallet-menu-item:hover,
+.wallet-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  outline: none;
+}
+
+.wallet-menu-item svg {
+  flex: 0 0 auto;
+  opacity: 0.85;
+}
+
+/* ==========================================================================
+   Mobile-only globals — applied at ≤760px.
+   These rules ONLY take effect on mobile; desktop styling is untouched.
+   ========================================================================== */
+
+/* Hidden by default. Bottom nav becomes visible inside the mobile media block. */
+.mobile-bottom-nav {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  /* ---------- iOS / mobile chrome basics ---------- */
+  html {
+    /* Smooth in-page scroll for anchor links and JS-driven jumps. */
+    scroll-behavior: smooth;
+    /* Disable iOS tap highlight, which renders a chunky blue rectangle. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    /* Hard-prevent horizontal overflow; mobile rounding errors love to leak. */
+    overflow-x: hidden;
+  }
+
+  body {
+    /* Reserve room at the bottom so page content can scroll past the fixed
+       bottom nav without the nav covering the last card. 64px nav + safe-area. */
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+
+  /* iOS momentum scrolling for any horizontal scroll containers. */
+  [class*="-track"],
+  [class*="-scroll"],
+  [class*="-carousel"],
+  .market-table-scroll {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Honor the iPhone notch / Dynamic Island for top-anchored navs that we
+     don't otherwise touch in per-page sheets. Page-level sheets layer on top. */
+  .landing-nav,
+  .dashboard-nav,
+  .market-nav,
+  .swap-nav,
+  .docs-nav {
+    padding-top: max(env(safe-area-inset-top, 0px), 8px);
+  }
+
+  /* Minimum tap target — buttons / anchors / inputs that read as actionable.
+     44px is Apple's HIG floor. We don't blast it on visual chrome. */
+  button:not(.mobile-bottom-nav-item),
+  .landing-button,
+  .market-button,
+  .swap-button,
+  .docs-button,
+  a[role="button"],
+  input[type="button"],
+  input[type="submit"] {
+    min-height: 44px;
+  }
+
+  /* Disable text selection on chromey UI to feel app-like. Re-enabled on
+     anything that's clearly content (paragraphs, headings, code blocks). */
+  .landing-nav,
+  .dashboard-nav,
+  .market-nav,
+  .swap-nav,
+  .docs-nav,
+  .mobile-bottom-nav {
+    user-select: none;
+  }
+}
+
+/* ---------- Mobile bottom nav (always present in DOM, shown ≤760px) ---------- */
+
+@media (max-width: 760px) {
+  .mobile-bottom-nav {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 90;
+    display: block;
+    background: linear-gradient(180deg, rgba(10, 10, 12, 0.78) 0%, rgba(10, 10, 12, 0.96) 100%);
+    backdrop-filter: blur(18px) saturate(1.2);
+    -webkit-backdrop-filter: blur(18px) saturate(1.2);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  .mobile-bottom-nav-inner {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: stretch;
+    height: 64px;
+    padding: 0 4px;
+  }
+
+  .mobile-bottom-nav-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 2px 8px;
+    color: rgba(245, 243, 238, 0.5);
+    font-size: 10.5px;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-decoration: none;
+    transition: color 140ms ease, transform 140ms ease;
+    min-width: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .mobile-bottom-nav-item span {
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .mobile-bottom-nav-item svg {
+    transition: transform 160ms ease;
+  }
+
+  .mobile-bottom-nav-item:active {
+    transform: scale(0.94);
+  }
+
+  .mobile-bottom-nav-item:active svg {
+    transform: scale(0.92);
+  }
+
+  /* Active route is solid foreground + accent, with a hairline indicator on top. */
+  .mobile-bottom-nav-item[data-active="true"] {
+    color: var(--text);
+    position: relative;
+  }
+
+  .mobile-bottom-nav-item[data-active="true"]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 12px rgba(243, 183, 47, 0.6);
+  }
+
+  .mobile-bottom-nav-item:focus-visible {
+    outline: none;
+    color: var(--text);
+  }
+
+  .mobile-bottom-nav-item:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(243, 183, 47, 0.5);
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .mobile-bottom-nav-item,
+  .mobile-bottom-nav-item svg {
+    transition: none;
+  }
+}
