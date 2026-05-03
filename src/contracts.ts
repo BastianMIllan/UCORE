@@ -16,10 +16,11 @@ export const MAINNET_CHAIN_HEX = "0x1";
 // builds compiles. They map onto the unified token where applicable.
 // ----------------------------------------------------------------------
 export const CONTRACTS = {
-  // Mainnet — paste the three logged addresses from DeployUnicoreSystem here.
-  token: "0x0000000000000000000000000000000000000000",
-  hook: "0x0000000000000000000000000000000000000000",
-  marketplace: "0x0000000000000000000000000000000000000000",
+  // Mainnet deployment, broadcast 2026-05-02. Owner / fee wallet / lpWallet are all
+  // 0x7Efe2F945f25AF47a00675e3e387DB335bCbB3a7. Pool not yet initialized at the time of write.
+  token: "0xd4e43C86334940A246Daae8908c9b3cfb97c6817",
+  hook: "0x80a26a3650d03b6332f0d88450D5c396a2C880Cc",
+  marketplace: "0xfaaffC9D8316fEB2F55709fEA564161506dc1ee2",
 
   // DEPRECATED. v2 architecture folded these into the token. Keep as zero so
   // legacy reads short-circuit instead of hitting a wrong-shape contract.
