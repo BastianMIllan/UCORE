@@ -70,6 +70,35 @@ function providerId(provider: EthereumProvider, fallback: string) {
   return fallback;
 }
 
+// Mobile detection. Desktop browsers have MetaMask extension; mobile browsers
+// don't. On mobile without injection we deep-link into MetaMask Mobile's in-app
+// browser, which DOES have window.ethereum injected so the normal connect flow
+// then works.
+function isMobileBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /Mobi|Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(
+    navigator.userAgent,
+  );
+}
+
+// Returns true if we already are inside a wallet's in-app browser (which would
+// have injected window.ethereum). Distinguishes "connect failed" from "no wallet at all."
+function hasInjectedProvider(): boolean {
+  return typeof window !== "undefined" && Boolean(window.ethereum);
+}
+
+// Deep-link the current dApp URL into MetaMask Mobile's in-app browser. The URL
+// scheme is `https://metamask.app.link/dapp/<host><path><query>` — MetaMask
+// reads it, opens its mobile app, and navigates its in-app browser to the URL.
+// Inside that browser, window.ethereum is injected and the rest of the flow is
+// identical to desktop.
+function openInMetaMaskMobile() {
+  if (typeof window === "undefined") return;
+  const { host, pathname, search } = window.location;
+  const target = `https://metamask.app.link/dapp/${host}${pathname}${search}`;
+  window.location.href = target;
+}
+
 function providerName(provider: EthereumProvider, fallback = "Injected Wallet") {
   if (provider.isPhantom) return "Phantom";
   if (provider.isMetaMask) return "MetaMask";
@@ -153,7 +182,17 @@ export function useWallet(): WalletState {
   const connect = useCallback(
     async (wallet?: WalletProvider, desiredChainHex?: string) => {
       const target = wallet ?? metaMask;
-      if (!target) throw new Error("MetaMask was not found.");
+      if (!target) {
+        // Mobile users browsing in plain Safari/Chrome have no injected wallet.
+        // Deep-link them into MetaMask Mobile's in-app browser instead of throwing.
+        // Once they're inside that browser, this same code path will succeed
+        // because window.ethereum is then injected.
+        if (isMobileBrowser() && !hasInjectedProvider()) {
+          openInMetaMaskMobile();
+          return ""; // navigation away — caller's promise effectively suspends
+        }
+        throw new Error("MetaMask was not found.");
+      }
       setUserDisconnected(false); // explicit reconnect clears the flag
       selectedRef.current = target.provider;
       const browserProvider = new ethers.BrowserProvider(target.provider);

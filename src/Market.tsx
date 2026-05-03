@@ -24,6 +24,33 @@ const rarityOrder: Record<RarityKey, number> = {
   Common: 3,
 };
 
+// On-chain asset image base URI (matches the contract's assetBaseURI() — see deploy .env).
+// Each slot's image is `${ASSET_BASE_URI}{rarity}-{idx}.webp` where idx is the per-rarity index
+// computed below by `assetSlug(rarity, assetId)`. Fallback PNGs (used when Pinata is slow / a
+// tokenRecord lookup fails) live under /landing/ref-*.png.
+const ASSET_BASE_URI =
+  "https://gateway.pinata.cloud/ipfs/bafybeid7cxw5ir4gupesxg7on2o4gmedxfnea7sidpsbrj4gwh4i5nwuim/";
+
+const RARITY_SLUG: Record<number, string> = { 1: "common", 2: "uncommon", 3: "rare", 4: "mythic" };
+const RARITY_OFFSET: Record<number, number> = { 1: 0, 2: 6500, 3: 8500, 4: 9500 };
+
+// Replicates UnicoreSlotMetadata._assetSlug on-chain: "<slug>-<pad2(idx)>.webp"
+function assetUrl(rarity: number, assetId: number): string {
+  const slug = RARITY_SLUG[rarity];
+  if (!slug || !assetId) {
+    // Fallback to the rarity placeholder if we can't compute (covers stale listings whose slot
+    // got moved out and tokenRecord now returns rarity=0 / active=false).
+    return rarity === 4
+      ? "/landing/ref-mythic.png"
+      : rarity === 3 || rarity === 2
+        ? "/landing/ref-rare.png"
+        : "/landing/ref-common.png";
+  }
+  const idx = assetId - RARITY_OFFSET[rarity];
+  const idxStr = idx < 10 ? `0${idx}` : String(idx);
+  return `${ASSET_BASE_URI}${slug}-${idxStr}.webp`;
+}
+
 // Stat cards — values populated live from chain when available; "—" placeholder until then.
 const marketStats = [
   { label: "Floor", value: "—", suffix: "ETH", trend: "" },
@@ -106,26 +133,20 @@ function Market() {
           const tokenId = tokenIds[i];
           const idStr = String(tokenId).padStart(4, "0");
           let rarityNum = 1;
+          let assetId = 0;
           try {
             const record = await token.tokenRecord(tokenId);
             rarityNum = Number(record.rarity);
+            assetId = Number(record.assetId);
           } catch {
-            // default Common
+            // default Common, no assetId — assetUrl() falls back to the rarity placeholder
           }
           const rarityKey: RarityKey =
             rarityNum === 4 ? "Mythic" : rarityNum === 3 ? "Rare" : rarityNum === 2 ? "Uncommon" : "Common";
-          const imagePath =
-            rarityNum === 4
-              ? "/landing/ref-mythic.png"
-              : rarityNum === 3
-                ? "/landing/ref-rare.png"
-                : rarityNum === 2
-                  ? "/landing/ref-rare.png"
-                  : "/landing/ref-common.png";
           items.push({
             id: idStr,
             name: `${rarityKey} Core`,
-            image: imagePath,
+            image: assetUrl(rarityNum, assetId),
             price: formatUnits(prices[i], 18, 4),
             rarity: rarityKey,
             seller: shortAddress(sellers[i]),
