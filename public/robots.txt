@@ -1,0 +1,7 @@
+# Allow all well-behaved crawlers full access. A robots.txt that exists and
+# allows indexing is a small "this is a real site" signal vs phishing kits
+# that typically deploy without one.
+User-agent: *
+Allow: /
+
+Sitemap: https://ucore.art/sitemap.xml

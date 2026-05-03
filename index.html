@@ -4,14 +4,84 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0a0a0a" />
+
+    <!-- Discoverability + identity. Safe Browsing heuristics treat sites with
+         missing description/OG/schema metadata as phishing-throwaway candidates;
+         every tag below is here to give the crawler a clear, legitimate identity. -->
+    <title>UNICORE — On-Chain Object Reward Protocol</title>
+    <meta
+      name="description"
+      content="UNICORE is an Ethereum ERC-20 token with an integrated on-chain object registry and ETH reward distributor. Holders auto-mint reward-earning multiplier slots — 1 slot per whole UNICORE held — and earn protocol-fee distributions on Uniswap v4 swap volume."
+    />
+    <meta name="keywords" content="UNICORE, UCORE, Ethereum, ERC-20, Uniswap v4, DeFi, on-chain rewards, reward distributor" />
+    <meta name="author" content="Unicore Team" />
+    <meta name="application-name" content="UNICORE" />
+    <link rel="canonical" href="https://ucore.art/" />
+
+    <!-- Open Graph (Facebook, LinkedIn, Discord, Telegram preview cards) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="UNICORE" />
+    <meta property="og:title" content="UNICORE — On-Chain Object Reward Protocol" />
+    <meta
+      property="og:description"
+      content="ERC-20 token with on-chain reward-earning object slots on Ethereum. Hold whole UNICORE → earn ETH from Uniswap v4 swap volume."
+    />
+    <meta property="og:url" content="https://ucore.art/" />
+    <meta property="og:image" content="https://ucore.art/landing/Xbanner.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter / X card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@unicorev4" />
+    <meta name="twitter:title" content="UNICORE — On-Chain Object Reward Protocol" />
+    <meta
+      name="twitter:description"
+      content="ERC-20 + on-chain reward-earning object slots on Ethereum. Earn ETH from Uniswap v4 swap volume."
+    />
+    <meta name="twitter:image" content="https://ucore.art/landing/Xbanner.png" />
+
+    <!-- Schema.org JSON-LD: explicit organization + product identity. Browsers
+         and Safe Browsing's heuristics use these as a strong "this is a real
+         project, not a phishing kit" signal. -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://ucore.art/#org",
+            "name": "Unicore",
+            "url": "https://ucore.art/",
+            "logo": "https://ucore.art/landing/logo-cutout.png",
+            "sameAs": [
+              "https://x.com/unicorev4",
+              "https://t.me/unicorev4",
+              "https://etherscan.io/token/0xd4e43c86334940a246daae8908c9b3cfb97c6817"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://ucore.art/#site",
+            "url": "https://ucore.art/",
+            "name": "UNICORE",
+            "publisher": { "@id": "https://ucore.art/#org" },
+            "inLanguage": "en-US",
+            "description": "On-chain object reward protocol. ERC-20 token with integrated multiplier slots that earn ETH from Uniswap v4 swap volume."
+          }
+        ]
+      }
+    </script>
+
     <link rel="icon" type="image/png" href="/landing/logo-cutout.png" />
+    <link rel="apple-touch-icon" href="/landing/logo-cutout.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;450;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap"
     />
-    <title>UNICORE — On-Chain Object Reward Protocol</title>
   </head>
   <body>
     <div id="root"></div>

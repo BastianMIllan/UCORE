@@ -1,0 +1,14 @@
+# Security policy for ucore.art (RFC 9116)
+# A published security.txt is a small but recognized legitimacy signal —
+# phishing kits virtually never include one.
+
+Contact: mailto:security@ucore.art
+Contact: https://t.me/unicorev4
+Expires: 2027-05-03T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://ucore.art/.well-known/security.txt
+Policy: https://ucore.art/docs
+
+# UNICORE token (verified): 0xd4e43c86334940a246daae8908c9b3cfb97c6817
+# UNICORE hook  (verified): 0x80a26a3650d03b6332f0d88450D5c396a2C880Cc
+# Marketplace   (verified): 0xfaaffC9D8316fEB2F55709fEA564161506dc1ee2
