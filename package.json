@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@vitejs/plugin-react": "^5.1.1",
+    "@walletconnect/ethereum-provider": "^2.23.9",
     "ethers": "^6.16.0",
     "lucide-react": "^0.562.0",
     "react": "^19.2.3",

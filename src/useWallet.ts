@@ -91,12 +91,55 @@ function hasInjectedProvider(): boolean {
 // scheme is `https://metamask.app.link/dapp/<host><path><query>` — MetaMask
 // reads it, opens its mobile app, and navigates its in-app browser to the URL.
 // Inside that browser, window.ethereum is injected and the rest of the flow is
-// identical to desktop.
+// identical to desktop. Used as fallback when WalletConnect is not configured.
 function openInMetaMaskMobile() {
   if (typeof window === "undefined") return;
   const { host, pathname, search } = window.location;
   const target = `https://metamask.app.link/dapp/${host}${pathname}${search}`;
   window.location.href = target;
+}
+
+// WalletConnect v2 — universal multi-wallet support. When the user has no
+// injected provider (regular mobile Safari/Chrome, or desktop without an
+// extension), we open WalletConnect's modal which lists 300+ wallets,
+// each with a working deep-link or QR fallback. Lazy-loaded so the ~80KB
+// of WC SDK only ships to users who actually need to connect.
+//
+// Project ID is set via Vite env var `VITE_WC_PROJECT_ID` (free signup at
+// https://cloud.reown.com). If unset, we fall back to the MetaMask-only
+// deep-link flow above so the site doesn't break before the env var lands.
+const WC_PROJECT_ID = import.meta.env.VITE_WC_PROJECT_ID ?? "";
+
+let wcProviderPromise: Promise<EthereumProvider> | null = null;
+
+async function getWalletConnectProvider(): Promise<EthereumProvider | null> {
+  if (!WC_PROJECT_ID) return null;
+  if (wcProviderPromise) return wcProviderPromise;
+
+  wcProviderPromise = (async () => {
+    // Lazy import — keeps the package out of the initial bundle.
+    const mod = await import("@walletconnect/ethereum-provider");
+    const wc = await mod.EthereumProvider.init({
+      projectId: WC_PROJECT_ID,
+      chains: [1], // Ethereum mainnet only
+      showQrModal: true, // Built-in modal handles wallet picker + QR + deep-links
+      metadata: {
+        name: "UNICORE",
+        description: "On-Chain Object Reward Protocol",
+        url: typeof window !== "undefined" ? window.location.origin : "https://ucore.art",
+        icons: ["https://ucore.art/landing/logo-cutout.png"],
+      },
+      // Suggested wallets shown at the top of the modal (rest are auto-listed).
+      qrModalOptions: {
+        themeMode: "dark",
+        themeVariables: {
+          "--wcm-z-index": "9999",
+        },
+      },
+    });
+    return wc as unknown as EthereumProvider;
+  })();
+  return wcProviderPromise;
 }
 
 function providerName(provider: EthereumProvider, fallback = "Injected Wallet") {
@@ -181,13 +224,17 @@ export function useWallet(): WalletState {
 
   const connect = useCallback(
     async (wallet?: WalletProvider, desiredChainHex?: string) => {
-      // Resolve the target provider with a three-step fallback:
+      // Resolve the target provider with a four-step fallback:
       //   1. Explicit wallet passed in
       //   2. EIP-6963 advertised MetaMask
       //   3. Raw window.ethereum (covers MM Mobile / Trust / Rainbow / Coinbase
       //      in-app browsers — they all inject window.ethereum but their
       //      EIP-6963 announce timing varies and may not have fired yet by the
       //      time the user clicks Connect)
+      //   4. WalletConnect modal (universal multi-wallet — covers regular
+      //      mobile Safari/Chrome and desktop without extensions)
+      //   5. As last resort, MetaMask Mobile deep-link (only if WalletConnect
+      //      project ID isn't configured)
       let target: WalletProvider | undefined = wallet ?? metaMask;
       if (!target && typeof window !== "undefined" && window.ethereum) {
         const injected = window.ethereum;
@@ -199,9 +246,28 @@ export function useWallet(): WalletState {
       }
 
       if (!target) {
-        // Plain mobile Safari/Chrome with no wallet at all → deep-link into
-        // MetaMask Mobile's in-app browser. Once inside, this same code path
-        // resolves the injected window.ethereum.
+        // Try WalletConnect first — it works for every wallet on every device.
+        try {
+          const wcProvider = await getWalletConnectProvider();
+          if (wcProvider) {
+            // Open WC modal. User picks a wallet → deep-link or QR → approve.
+            // After connect resolves the wcProvider has accounts populated.
+            await (wcProvider as unknown as { connect: () => Promise<void> }).connect();
+            target = {
+              id: "walletconnect",
+              name: "WalletConnect",
+              provider: wcProvider,
+            };
+          }
+        } catch (err) {
+          // WC connect failed (user closed modal, no wallet picked, etc.).
+          // Don't throw — fall through to deep-link fallback.
+          console.warn("[wallet] WalletConnect connect failed:", err);
+        }
+      }
+
+      if (!target) {
+        // No injected, no WalletConnect — last fallback.
         if (isMobileBrowser() && !hasInjectedProvider()) {
           openInMetaMaskMobile();
           return ""; // navigation away — caller's promise effectively suspends
