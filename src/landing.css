@@ -1160,6 +1160,18 @@
   letter-spacing: 0;
 }
 
+.landing-simple .landing-opensea-logo {
+  width: 22px;
+  height: 22px;
+  display: block;
+  /* Match the other icons' "neutral on dark, accent on hover" treatment without
+     breaking the OpenSea brand blue when at rest. */
+  transition: filter 180ms ease, transform 180ms ease;
+}
+.landing-simple .landing-hero-social-link:hover .landing-opensea-logo {
+  filter: brightness(1.18) saturate(1.15);
+}
+
 .landing-simple .landing-bg-video,
 .landing-simple .landing-bg-veil {
   position: absolute;

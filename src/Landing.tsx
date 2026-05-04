@@ -158,6 +158,7 @@ const rarityTiers = [
 const socialLinks = [
   { label: "X", href: "https://x.com/unicorev4", icon: "x" },
   { label: "Telegram", href: "https://t.me/unicorev4", icon: "telegram" },
+  { label: "OpenSea", href: "https://opensea.io/collection/unicorev4", icon: "opensea" },
 ];
 
 function Landing() {
@@ -268,6 +269,13 @@ function Landing() {
                 <span className="landing-x-logo" aria-hidden="true">
                   X
                 </span>
+              ) : item.icon === "opensea" ? (
+                <img
+                  className="landing-opensea-logo"
+                  src="/landing/opensea-logo.svg"
+                  alt=""
+                  aria-hidden="true"
+                />
               ) : (
                 <Send size={17} strokeWidth={2.35} aria-hidden="true" />
               )}

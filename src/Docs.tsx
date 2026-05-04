@@ -344,9 +344,13 @@ function Docs() {
               Rewards accrue automatically as soon as you hold an active object. You only need to click
               <strong> Withdraw rewards</strong> on the dashboard when you want the ETH paid out.
             </Faq>
-            <Faq question="Why can't I see my collection on OpenSea?">
-              Unicore is intentionally not an ERC-721 collection. The objects live on the same contract
-              as the ERC-20 token. Use this dashboard's Market tab as the canonical trading venue.
+            <Faq question="How do I list my Unicore on OpenSea?">
+              Unicore the token is a hybrid (ERC-20 + on-chain object layer), not an ERC-721, so it isn't
+              directly listable on OpenSea. We've deployed a thin ERC-721 wrapper that lets you do it from
+              the dashboard. Open one of your cores in the dashboard's object modal, type a price, and
+              click <strong>List on OpenSea</strong>. Three signatures: approve the wrapper (once per
+              wallet), wrap the core, sign the Seaport listing. Earnings keep flowing while wrapped —
+              settled to you on every transfer (including the OpenSea sale itself).
             </Faq>
             <Faq question="What happens if I send a token to a contract address?">
               Same rule as any ERC-20: the contract had better know how to handle UNICORE balances.

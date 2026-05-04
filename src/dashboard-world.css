@@ -1768,6 +1768,39 @@
   border-color: #f3b72f;
 }
 
+/* Stacked variant: price input on its own row (full width), then a button row that
+   wraps cleanly. Used by the "Not listed" form so the price is unambiguously shared
+   by both the UCORE-marketplace button and the OpenSea button. */
+.object-modal-form-stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.object-modal-form-stacked input[type="number"] {
+  flex: 0 0 auto;
+  width: 100%;
+  padding: 11px 14px;
+  font-size: 14px;
+}
+.object-modal-field-label {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(220, 220, 226, 0.6);
+}
+.object-modal-form-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.object-modal-form-buttons > button {
+  flex: 1 1 180px;
+  min-height: 40px;
+}
+
 .object-modal-primary,
 .object-modal-secondary {
   display: inline-flex;
@@ -1806,6 +1839,48 @@
 .object-modal-secondary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Companion to .object-modal-primary — same height/typography, OpenSea blue. Used for the
+   "List on OpenSea" action which wraps the core then opens OpenSea in a new tab. */
+.object-modal-opensea {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+  border: 1px solid transparent;
+  font-family: inherit;
+  background: #2081e2;
+  color: #ffffff;
+}
+.object-modal-opensea:hover:not(:disabled) {
+  background: #1868b7;
+  transform: translateY(-1px);
+}
+.object-modal-opensea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.object-modal-hint {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  color: rgba(220, 220, 226, 0.78);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.object-modal-hint strong {
+  color: #f5f3ee;
+  font-weight: 650;
 }
 
 .object-modal-error {

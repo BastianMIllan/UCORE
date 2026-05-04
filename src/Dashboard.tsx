@@ -24,6 +24,7 @@ import {
   MAINNET_CHAIN_ID,
   SLOT_REGISTRY_ABI,
   TOKEN_ABI,
+  WRAPPED_UNICORE_ABI,
 } from "./contracts";
 import { isUserDisconnected, setUserDisconnected } from "./useWallet";
 import { WalletNavButton } from "./WalletNavButton";
@@ -257,6 +258,7 @@ function App() {
   const [modalListingLoaded, setModalListingLoaded] = useState(false);
   const [listForm, setListForm] = useState({ price: "" });
   const [listTxState, setListTxState] = useState<"idle" | "approving" | "listing" | "cancelling" | "updating">("idle");
+  const [openseaTxState, setOpenseaTxState] = useState<"idle" | "approving" | "wrapping" | "listing">("idle");
   const [listError, setListError] = useState<string | null>(null);
 
   const connected = Boolean(account);
@@ -561,6 +563,83 @@ function App() {
     } catch (error) {
       setListError(error instanceof Error ? error.message : "List failed");
       setListTxState("idle");
+    }
+  }, [account, getProvider, listForm.price, loadDashboard, modalSlot]);
+
+  // One-click "wrap → list" pipeline:
+  //   1. Approve wrapper as operator on the token (one-time per wallet)
+  //   2. wrap(tokenId) — pulls underlying core into the wrapper, mints the ERC-721
+  //   3. Sign a Seaport listing via @opensea/sdk and post to OpenSea's API
+  //
+  // If VITE_OPENSEA_API_KEY isn't set OR the user left price empty, we fall back to
+  // opening the asset on opensea.io so they can finish the listing manually.
+  const handleListOnOpenSea = useCallback(async () => {
+    if (!modalSlot || !account) return;
+    setListError(null);
+
+    const trimmed = listForm.price.trim();
+    let priceEthString = "";
+    if (trimmed.length > 0) {
+      try {
+        const priceWei = ethers.parseEther(trimmed);
+        if (priceWei <= 0n) throw new Error("Price must be greater than 0");
+        priceEthString = trimmed;
+      } catch (error) {
+        setListError(error instanceof Error ? error.message : "Invalid price");
+        return;
+      }
+    }
+
+    const apiKey = import.meta.env.VITE_OPENSEA_API_KEY as string | undefined;
+    const wrapperAddress = CONTRACTS.wrappedUnicore.toLowerCase();
+    const assetUrl = `https://opensea.io/assets/ethereum/${wrapperAddress}/${modalSlot.tokenId}`;
+
+    try {
+      const provider = await getProvider();
+      const signer = await provider.getSigner();
+      const token = new ethers.Contract(CONTRACTS.token, TOKEN_ABI, signer);
+
+      const isOperator = (await token.unicoreOperators(account, CONTRACTS.wrappedUnicore)) as boolean;
+      if (!isOperator) {
+        setOpenseaTxState("approving");
+        const approveTx = await token.setUnicoreOperator(CONTRACTS.wrappedUnicore, true);
+        await approveTx.wait();
+      }
+
+      setOpenseaTxState("wrapping");
+      const wrapper = new ethers.Contract(CONTRACTS.wrappedUnicore, WRAPPED_UNICORE_ABI, signer);
+      const wrapTx = await wrapper.wrap(modalSlot.tokenId);
+      await wrapTx.wait();
+      void loadDashboard();
+
+      // If we have a key + price, sign the Seaport listing programmatically — listing
+      // goes live on OpenSea within seconds, no manual step. SDK is dynamically imported
+      // so its ~150kb only ships to users who actually click this button.
+      if (apiKey && priceEthString) {
+        setOpenseaTxState("listing");
+        const { OpenSeaSDK, Chain } = await import("@opensea/sdk");
+        const sdk = new OpenSeaSDK(signer, { chain: Chain.Mainnet, apiKey });
+        await sdk.createListing({
+          asset: {
+            tokenAddress: CONTRACTS.wrappedUnicore,
+            tokenId: String(modalSlot.tokenId),
+          },
+          accountAddress: account,
+          amount: priceEthString,
+          expirationTime: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30, // 30 days
+        });
+      }
+
+      setOpenseaTxState("idle");
+      window.open(assetUrl, "_blank", "noopener,noreferrer");
+    } catch (error) {
+      // Wrap might have succeeded but listing failed — surface a recoverable message.
+      setListError(
+        error instanceof Error
+          ? `${error.message}${apiKey ? " — your core may already be wrapped; try listing manually on OpenSea" : ""}`
+          : "Listing failed",
+      );
+      setOpenseaTxState("idle");
     }
   }, [account, getProvider, listForm.price, loadDashboard, modalSlot]);
 
@@ -998,29 +1077,56 @@ function App() {
                 ) : (
                   <>
                     <p className="object-modal-status">Not listed</p>
-                    <div className="object-modal-form">
+                    <div className="object-modal-form object-modal-form-stacked">
+                      <label className="object-modal-field-label" htmlFor="object-modal-price">
+                        Listing price
+                      </label>
                       <input
+                        id="object-modal-price"
                         type="number"
                         step="0.0001"
                         min="0"
-                        placeholder="Price (ETH)"
+                        placeholder="Price (ETH) — used by both options below"
                         value={listForm.price}
                         onChange={(event) => setListForm({ price: event.target.value })}
                       />
-                      <button
-                        type="button"
-                        className="object-modal-primary"
-                        disabled={listTxState !== "idle" || !account}
-                        onClick={handleList}
-                      >
-                        <Tag size={14} strokeWidth={2.2} />
-                        {listTxState === "approving"
-                          ? "Approving…"
-                          : listTxState === "listing"
-                            ? "Listing…"
-                            : "List for sale"}
-                      </button>
+                      <div className="object-modal-form-buttons">
+                        <button
+                          type="button"
+                          className="object-modal-primary"
+                          disabled={listTxState !== "idle" || openseaTxState !== "idle" || !account}
+                          onClick={handleList}
+                        >
+                          <Tag size={14} strokeWidth={2.2} />
+                          {listTxState === "approving"
+                            ? "Approving…"
+                            : listTxState === "listing"
+                              ? "Listing…"
+                              : "List on Unicore"}
+                        </button>
+                        <button
+                          type="button"
+                          className="object-modal-opensea"
+                          disabled={listTxState !== "idle" || openseaTxState !== "idle" || !account}
+                          onClick={handleListOnOpenSea}
+                        >
+                          <ExternalLink size={14} strokeWidth={2.2} />
+                          {openseaTxState === "approving"
+                            ? "Approving…"
+                            : openseaTxState === "wrapping"
+                              ? "Wrapping…"
+                              : openseaTxState === "listing"
+                                ? "Listing…"
+                                : "List on OpenSea"}
+                        </button>
+                      </div>
                     </div>
+                    <p className="object-modal-hint">
+                      <strong>Unicore</strong> · native marketplace · 3% fee · stays as a core · earnings keep flowing.
+                      <br />
+                      <strong>OpenSea</strong> · wraps into ERC-721 · 3% royalty · earnings still flow while wrapped,
+                      settled to you on sale.
+                    </p>
                   </>
                 )}
                 {listError ? <p className="object-modal-error">{listError}</p> : null}

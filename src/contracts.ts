@@ -21,6 +21,9 @@ export const CONTRACTS = {
   token: "0xd4e43C86334940A246Daae8908c9b3cfb97c6817",
   hook: "0x80a26a3650d03b6332f0d88450D5c396a2C880Cc",
   marketplace: "0xfaaffC9D8316fEB2F55709fEA564161506dc1ee2",
+  // ERC-721 wrapper for OpenSea / Seaport listing. Standalone, immutable, no admin.
+  // Deployed 2026-05-03 from 0x7Efe...B3a7 (royalty receiver + metadataController).
+  wrappedUnicore: "0xa84B5d0435F75Cd99d7128cf6fcA473b591d40Df",
 
   // DEPRECATED. v2 architecture folded these into the token. Keep as zero so
   // legacy reads short-circuit instead of hitting a wrong-shape contract.
@@ -30,6 +33,10 @@ export const CONTRACTS = {
   weth: "0x0000000000000000000000000000000000000000",
   universalRouter: "0x0000000000000000000000000000000000000000",
 };
+
+// Block to start scanning Transfer events on the wrapper. Set just before the actual
+// deploy block (0x17dc059 = 25,018,201) so log queries don't scan all of mainnet history.
+export const WRAPPED_UNICORE_DEPLOY_BLOCK = 25_018_000;
 
 // ----------------------------------------------------------------------
 // UnicoreToken: ERC-20 + on-chain object registry + reward distributor in
@@ -150,6 +157,59 @@ export const MARKETPLACE_ABI = [
   "event PriceUpdated(uint256 indexed tokenId, address indexed seller, uint96 priceWei)",
   "event Cancelled(uint256 indexed tokenId, address indexed seller)",
   "event Sold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint96 priceWei, uint96 feeWei)",
+];
+
+// ----------------------------------------------------------------------
+// WrappedUnicore: ERC-721 wrapper for OpenSea/Seaport. Each wrapped token
+// holds 1 Ucore + the underlying slot 1:1 with the same tokenId. Per-token
+// reward snapshots forward yield to whoever currently holds the wrapped NFT
+// (settled on every transfer, including OpenSea sales).
+// ----------------------------------------------------------------------
+export const WRAPPED_UNICORE_ABI = [
+  // ERC-721 surface
+  "function name() view returns (string)",
+  "function symbol() view returns (string)",
+  "function balanceOf(address) view returns (uint256)",
+  "function ownerOf(uint256) view returns (address)",
+  "function tokenURI(uint256) view returns (string)",
+  "function totalSupply() view returns (uint256)",
+  "function approve(address,uint256)",
+  "function getApproved(uint256) view returns (address)",
+  "function setApprovalForAll(address,bool)",
+  "function isApprovedForAll(address,address) view returns (bool)",
+  "function transferFrom(address,address,uint256)",
+  "function safeTransferFrom(address,address,uint256)",
+
+  // Wrapper-specific
+  "function unicore() view returns (address)",
+  "function royaltyReceiver() view returns (address)",
+  "function royaltyBps() view returns (uint96)",
+  "function metadataController() view returns (address)",
+  "function contractURI() view returns (string)",
+  "function lastAccSnapshot(uint256) view returns (uint256)",
+  "function weightOf(uint256) view returns (uint16)",
+  "function unclaimedEth(address) view returns (uint256)",
+  "function pendingForToken(uint256) view returns (uint256)",
+  "function pendingForUser(address,uint256[]) view returns (uint256)",
+  "function wrap(uint256)",
+  "function wrapBatch(uint256[])",
+  "function unwrap(uint256)",
+  "function unwrapBatch(uint256[])",
+  "function claim(uint256[])",
+  "function claimAccrued()",
+  "function setContractURI(string)",
+  "function royaltyInfo(uint256,uint256) view returns (address,uint256)",
+  "function supportsInterface(bytes4) view returns (bool)",
+
+  // Events
+  "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)",
+  "event Approval(address indexed owner, address indexed approved, uint256 indexed tokenId)",
+  "event ApprovalForAll(address indexed owner, address indexed operator, bool approved)",
+  "event Wrapped(address indexed user, uint256 indexed tokenId, uint16 weight)",
+  "event Unwrapped(address indexed user, uint256 indexed tokenId)",
+  "event RewardSettled(address indexed user, uint256 indexed tokenId, uint256 amount)",
+  "event RewardClaimed(address indexed user, uint256 amount)",
+  "event ContractURIUpdated()",
 ];
 
 // ----------------------------------------------------------------------
