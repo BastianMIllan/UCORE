@@ -259,6 +259,19 @@ function App() {
   const [listForm, setListForm] = useState({ price: "" });
   const [listTxState, setListTxState] = useState<"idle" | "approving" | "listing" | "cancelling" | "updating">("idle");
   const [openseaTxState, setOpenseaTxState] = useState<"idle" | "approving" | "wrapping" | "listing">("idle");
+
+  // Bulk-list modal state. One signature for the wrapBatch tx (chunked for >50 cores) and
+  // one Seaport bulk signature for all listings — regardless of N. Per-rarity pricing.
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkPrices, setBulkPrices] = useState<Record<string, string>>({
+    Common: "",
+    Uncommon: "",
+    Rare: "",
+    Mythic: "",
+  });
+  const [bulkTxState, setBulkTxState] = useState<"idle" | "approving" | "wrapping" | "listing" | "done">("idle");
+  const [bulkProgress, setBulkProgress] = useState({ wrapped: 0, listed: 0, total: 0 });
+  const [bulkError, setBulkError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
 
   const connected = Boolean(account);
@@ -643,6 +656,104 @@ function App() {
     }
   }, [account, getProvider, listForm.price, loadDashboard, modalSlot]);
 
+  // Bulk-list every unwrapped core the user owns. Single setUnicoreOperator + chunked
+  // wrapBatch + bulk Seaport signature. For N cores, this is 2 tx + 1 signature regardless
+  // of N (vs 2N + N for the per-core path).
+  const handleBulkList = useCallback(async () => {
+    if (!account || !data) return;
+    const slots = data.slots;
+    if (slots.length === 0) return;
+    setBulkError(null);
+
+    // Per-rarity validation: every rarity that has slots must have a price.
+    const slotsByRarity: Record<string, SlotView[]> = {};
+    for (const slot of slots) {
+      (slotsByRarity[slot.rarityName] ??= []).push(slot);
+    }
+    for (const [rarity, list] of Object.entries(slotsByRarity)) {
+      if (list.length === 0) continue;
+      const raw = (bulkPrices[rarity] ?? "").trim();
+      if (!raw) {
+        setBulkError(`Enter a price for ${rarity} cores`);
+        return;
+      }
+      try {
+        const wei = ethers.parseEther(raw);
+        if (wei <= 0n) throw new Error(`${rarity} price must be greater than 0`);
+      } catch (error) {
+        setBulkError(error instanceof Error ? error.message : `Invalid ${rarity} price`);
+        return;
+      }
+    }
+
+    const apiKey = import.meta.env.VITE_OPENSEA_API_KEY as string | undefined;
+    if (!apiKey) {
+      setBulkError("OpenSea API key not configured for this site. Bulk listing isn't available without it.");
+      return;
+    }
+
+    setBulkProgress({ wrapped: 0, listed: 0, total: slots.length });
+
+    try {
+      const provider = await getProvider();
+      const signer = await provider.getSigner();
+      const token = new ethers.Contract(CONTRACTS.token, TOKEN_ABI, signer);
+
+      // Step 1: operator approval (one-time per wallet, ever).
+      const isOperator = (await token.unicoreOperators(account, CONTRACTS.wrappedUnicore)) as boolean;
+      if (!isOperator) {
+        setBulkTxState("approving");
+        const approveTx = await token.setUnicoreOperator(CONTRACTS.wrappedUnicore, true);
+        await approveTx.wait();
+      }
+
+      // Step 2: wrapBatch, chunked at 50 to stay well under any block-gas limit.
+      setBulkTxState("wrapping");
+      const wrapper = new ethers.Contract(CONTRACTS.wrappedUnicore, WRAPPED_UNICORE_ABI, signer);
+      const tokenIds = slots.map((s) => BigInt(s.tokenId));
+      const CHUNK = 50;
+      let wrapped = 0;
+      for (let i = 0; i < tokenIds.length; i += CHUNK) {
+        const chunk = tokenIds.slice(i, i + CHUNK);
+        const tx = await wrapper.wrapBatch(chunk);
+        await tx.wait();
+        wrapped += chunk.length;
+        setBulkProgress((p) => ({ ...p, wrapped }));
+      }
+
+      // Step 3: Seaport bulk signature. SDK auto-prompts setApprovalForAll on the wrapper
+      // for OpenSea's Conduit if not already set (one-time per wallet, ever).
+      setBulkTxState("listing");
+      const { OpenSeaSDK, Chain } = await import("@opensea/sdk");
+      const sdk = new OpenSeaSDK(signer, { chain: Chain.Mainnet, apiKey });
+
+      const expirationTime = Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 30; // 30 days
+      const listings = slots.map((slot) => ({
+        asset: {
+          tokenAddress: CONTRACTS.wrappedUnicore,
+          tokenId: slot.tokenId,
+        },
+        amount: bulkPrices[slot.rarityName].trim(),
+        expirationTime,
+      }));
+
+      await sdk.createBulkListings({
+        listings,
+        accountAddress: account,
+        continueOnError: true,
+        onProgress: (completed: number, total: number) => {
+          setBulkProgress((p) => ({ ...p, listed: completed, total }));
+        },
+      });
+
+      setBulkTxState("done");
+      void loadDashboard();
+    } catch (error) {
+      setBulkError(error instanceof Error ? error.message : "Bulk listing failed");
+      setBulkTxState("idle");
+    }
+  }, [account, data, bulkPrices, getProvider, loadDashboard]);
+
   const handleCancelListing = useCallback(async () => {
     if (!modalSlot || !account) return;
     setListError(null);
@@ -910,7 +1021,25 @@ function App() {
                   <span className="eyebrow">On-Chain Object slots</span>
                   <h2>{disconnectedMode ? "Reward cores" : "Active On-Chain Objects"}</h2>
                 </div>
-                <span className="count-pill">{disconnectedMode ? `${data.activeSlots} slots` : `${data.activeSlots} active`}</span>
+                <div className="panel-heading-actions">
+                  {!disconnectedMode && data.slots.length > 0 ? (
+                    <button
+                      type="button"
+                      className="dashboard-bulk-list-btn"
+                      onClick={() => {
+                        setBulkError(null);
+                        setBulkTxState("idle");
+                        setBulkProgress({ wrapped: 0, listed: 0, total: data.slots.length });
+                        setBulkOpen(true);
+                      }}
+                      title="Wrap and list every core in this wallet on OpenSea in one shot"
+                    >
+                      <ExternalLink size={13} strokeWidth={2.2} />
+                      List all on OpenSea
+                    </button>
+                  ) : null}
+                  <span className="count-pill">{disconnectedMode ? `${data.activeSlots} slots` : `${data.activeSlots} active`}</span>
+                </div>
               </div>
 
               <div className="slot-grid">
@@ -1131,6 +1260,175 @@ function App() {
                 )}
                 {listError ? <p className="object-modal-error">{listError}</p> : null}
               </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {bulkOpen && data ? (
+        <div
+          className="object-modal-overlay"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (bulkTxState === "idle" || bulkTxState === "done") setBulkOpen(false);
+          }}
+        >
+          <div className="bulk-modal" onClick={(event) => event.stopPropagation()}>
+            <button
+              type="button"
+              className="object-modal-close"
+              onClick={() => setBulkOpen(false)}
+              disabled={bulkTxState !== "idle" && bulkTxState !== "done"}
+              aria-label="Close"
+            >
+              <X size={18} strokeWidth={2.2} />
+            </button>
+            <div className="bulk-modal-body">
+              <header className="bulk-modal-head">
+                <span className="eyebrow">OpenSea</span>
+                <h2>List all on OpenSea</h2>
+                <p>
+                  Wraps every core in your wallet into an ERC-721 and signs a Seaport bulk listing at the prices
+                  you set. <strong>Two transactions, one signature</strong>, no matter how many cores.
+                </p>
+              </header>
+
+              {(() => {
+                const slotsByRarity: Record<string, SlotView[]> = {};
+                for (const slot of data.slots) {
+                  (slotsByRarity[slot.rarityName] ??= []).push(slot);
+                }
+                const rarityOrder = ["Mythic", "Rare", "Uncommon", "Common"];
+
+                if (bulkTxState === "wrapping" || bulkTxState === "listing" || bulkTxState === "approving") {
+                  return (
+                    <div className="bulk-modal-progress">
+                      <div className="bulk-progress-row">
+                        <span>Wrapping</span>
+                        <strong>
+                          {bulkProgress.wrapped} / {bulkProgress.total}
+                        </strong>
+                      </div>
+                      <div className="bulk-progress-bar">
+                        <div
+                          className="bulk-progress-fill"
+                          style={{ width: `${(bulkProgress.wrapped / Math.max(1, bulkProgress.total)) * 100}%` }}
+                        />
+                      </div>
+                      <div className="bulk-progress-row">
+                        <span>Listing</span>
+                        <strong>
+                          {bulkProgress.listed} / {bulkProgress.total}
+                        </strong>
+                      </div>
+                      <div className="bulk-progress-bar">
+                        <div
+                          className="bulk-progress-fill"
+                          style={{ width: `${(bulkProgress.listed / Math.max(1, bulkProgress.total)) * 100}%` }}
+                        />
+                      </div>
+                      <p className="bulk-progress-status">
+                        {bulkTxState === "approving"
+                          ? "Confirming wrapper approval…"
+                          : bulkTxState === "wrapping"
+                            ? "Confirm the wrapBatch tx in your wallet…"
+                            : "Sign the Seaport bulk listing in your wallet…"}
+                      </p>
+                    </div>
+                  );
+                }
+
+                if (bulkTxState === "done") {
+                  return (
+                    <div className="bulk-modal-done">
+                      <strong>✓ Listed {bulkProgress.listed} cores on OpenSea.</strong>
+                      <p>
+                        They're live now and OpenSea is indexing — the collection page should populate within
+                        a few minutes.
+                      </p>
+                      <div className="bulk-modal-actions">
+                        <a
+                          className="object-modal-opensea"
+                          href={`https://opensea.io/assets/ethereum/${CONTRACTS.wrappedUnicore.toLowerCase()}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink size={14} strokeWidth={2.2} />
+                          View collection
+                        </a>
+                        <button
+                          type="button"
+                          className="object-modal-secondary"
+                          onClick={() => setBulkOpen(false)}
+                        >
+                          Done
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                // Idle: per-rarity price inputs.
+                return (
+                  <>
+                    <p className="bulk-modal-summary">
+                      You have <strong>{data.slots.length}</strong> unwrapped core
+                      {data.slots.length === 1 ? "" : "s"} ready to list.
+                    </p>
+                    <div className="bulk-modal-rarity-grid">
+                      {rarityOrder.map((rarity) => {
+                        const list = slotsByRarity[rarity] ?? [];
+                        if (list.length === 0) return null;
+                        return (
+                          <label key={rarity} className={`bulk-rarity-row rarity-${rarity.toLowerCase()}`}>
+                            <span className="bulk-rarity-name">
+                              {rarity}
+                              <small> · {list.length} core{list.length === 1 ? "" : "s"}</small>
+                            </span>
+                            <div className="bulk-rarity-input">
+                              <input
+                                type="number"
+                                step="0.0001"
+                                min="0"
+                                placeholder="0.00"
+                                value={bulkPrices[rarity] ?? ""}
+                                onChange={(event) =>
+                                  setBulkPrices((prev) => ({ ...prev, [rarity]: event.target.value }))
+                                }
+                              />
+                              <span>ETH</span>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {bulkError ? <p className="object-modal-error">{bulkError}</p> : null}
+                    <div className="bulk-modal-footnote">
+                      Flow: <em>operator approval</em> (one-time) → <em>wrapBatch</em> tx (chunked at 50 if you have
+                      more) → <em>Seaport bulk signature</em>. Earnings keep flowing while wrapped.
+                    </div>
+                    <div className="bulk-modal-actions">
+                      <button
+                        type="button"
+                        className="object-modal-secondary"
+                        onClick={() => setBulkOpen(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="object-modal-opensea"
+                        onClick={handleBulkList}
+                        disabled={!account || data.slots.length === 0}
+                      >
+                        <ExternalLink size={14} strokeWidth={2.2} />
+                        List {data.slots.length} core{data.slots.length === 1 ? "" : "s"}
+                      </button>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>
