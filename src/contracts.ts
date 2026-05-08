@@ -25,6 +25,11 @@ export const CONTRACTS = {
   // Deployed 2026-05-03 from 0x7Efe...B3a7 (royalty receiver + metadataController).
   wrappedUnicore: "0xa84B5d0435F75Cd99d7128cf6fcA473b591d40Df",
 
+  // Card-game arena. Two-player escrow + ante matches with rarity-based scoring and
+  // multiplier mechanics. Standalone, immutable. Zero address until first deploy; the
+  // /arena page will show a "Coming soon to mainnet" preview state when arena == 0x0.
+  arena: "0x0000000000000000000000000000000000000000",
+
   // DEPRECATED. v2 architecture folded these into the token. Keep as zero so
   // legacy reads short-circuit instead of hitting a wrong-shape contract.
   controller: "0x0000000000000000000000000000000000000000",
@@ -210,6 +215,58 @@ export const WRAPPED_UNICORE_ABI = [
   "event RewardSettled(address indexed user, uint256 indexed tokenId, uint256 amount)",
   "event RewardClaimed(address indexed user, uint256 amount)",
   "event ContractURIUpdated()",
+];
+
+// ----------------------------------------------------------------------
+// UnicoreArena: two-player card-match escrow contract. Each side antes
+// ETH and escrows 1..5 cards. After a future-blockhash seed reveal, hands
+// are scored by (rarity weight × per-card roll) × hand multiplier and
+// the entire pot pays out to the winner. No admin keys, no fees in v1.
+// ----------------------------------------------------------------------
+export const ARENA_ABI = [
+  // Constants
+  "function MIN_CARDS() view returns (uint8)",
+  "function MAX_CARDS() view returns (uint8)",
+  "function SEED_BLOCK_OFFSET() view returns (uint64)",
+  "function RESOLVE_TIMEOUT_BLOCKS() view returns (uint64)",
+
+  // Wiring
+  "function token() view returns (address)",
+  "function seedSource() view returns (address)",
+  "function nextMatchId() view returns (uint256)",
+  "function totalMatchesPlayed() view returns (uint256)",
+  "function totalAnteVolume() view returns (uint256)",
+
+  // Match state
+  "function matches(uint256) view returns (uint8 state, uint8 cardsPerSide, uint64 createdAt, uint64 joinedAt, uint64 joinDeadline, uint96 anteWei, address creator, address opponent)",
+  "function getMatchCards(uint256) view returns (uint256[] creatorHand, uint256[] opponentHand)",
+  "function getOpenMatches(uint256,uint256) view returns (uint256[] ids)",
+  "function isResolveReady(uint256) view returns (bool)",
+  "function isTimeoutReady(uint256) view returns (bool)",
+  "function previewHandMultiplier(uint256[]) view returns (uint16)",
+
+  // Career stats
+  "function wins(address) view returns (uint256)",
+  "function losses(address) view returns (uint256)",
+  "function draws(address) view returns (uint256)",
+  "function ethWonTotal(address) view returns (uint256)",
+  "function cardWins(uint256) view returns (uint32)",
+  "function cardPlays(uint256) view returns (uint32)",
+
+  // Actions
+  "function createMatch(uint96,uint8,uint64,uint256[]) payable returns (uint256)",
+  "function joinMatch(uint256,uint256[]) payable",
+  "function resolve(uint256)",
+  "function cancelMatch(uint256)",
+  "function claimTimeout(uint256)",
+
+  // Events
+  "event MatchCreated(uint256 indexed matchId, address indexed creator, uint96 anteWei, uint8 cardsPerSide, uint64 joinDeadline, uint256[] cardIds)",
+  "event MatchJoined(uint256 indexed matchId, address indexed opponent, uint64 joinedAtBlock, uint64 resolveBlock, uint256[] cardIds)",
+  "event MatchResolved(uint256 indexed matchId, address indexed winner, address indexed loser, uint96 payoutWei, uint128 winnerScore, uint128 loserScore, uint16 winnerMultX100, uint16 loserMultX100, bytes32 seed)",
+  "event MatchDrawn(uint256 indexed matchId, uint128 score, uint16 creatorMultX100, uint16 opponentMultX100, bytes32 seed)",
+  "event MatchCancelled(uint256 indexed matchId, address indexed canceller)",
+  "event MatchTimedOut(uint256 indexed matchId, address indexed caller)",
 ];
 
 // ----------------------------------------------------------------------

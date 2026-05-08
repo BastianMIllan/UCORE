@@ -1,4 +1,5 @@
-import { Activity, BookOpen, Home, LayoutDashboard, Repeat, ShoppingBag } from "lucide-react";
+import { Activity, BookOpen, Home, LayoutDashboard, Repeat, ShoppingBag, Swords } from "lucide-react";
+import Arena from "./Arena";
 import Docs from "./Docs";
 import Dashboard from "./Dashboard";
 import Landing from "./Landing";
@@ -49,6 +50,7 @@ function MobileBottomNav({ currentPath }: { currentPath: string }) {
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p.startsWith("/dashboard") },
     { href: "/swap", label: "Swap", icon: Repeat, match: (p: string) => p.startsWith("/swap") },
     { href: "/market", label: "Market", icon: ShoppingBag, match: (p: string) => p.startsWith("/market") },
+    { href: "/arena", label: "Arena", icon: Swords, match: (p: string) => p.startsWith("/arena") },
     { href: "/stats", label: "Stats", icon: Activity, match: (p: string) => p.startsWith("/stats") },
     { href: "/docs", label: "Docs", icon: BookOpen, match: (p: string) => p.startsWith("/docs") },
   ];
@@ -86,11 +88,13 @@ function App() {
         ? Swap
         : path === "/market"
           ? Market
-          : path === "/stats"
-            ? Stats
-            : path === "/docs"
-              ? Docs
-              : Landing;
+          : path === "/arena"
+            ? Arena
+            : path === "/stats"
+              ? Stats
+              : path === "/docs"
+                ? Docs
+                : Landing;
   return (
     <>
       <FloatingTokenBackground />
