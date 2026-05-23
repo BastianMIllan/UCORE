@@ -1,4 +1,4 @@
-# UNICORE Frontend
+# UNICORE
 
 Lean export of the UNICORE frontend — landing page, marketplace, and dashboard.
 
