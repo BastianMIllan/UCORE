@@ -1,0 +1,2 @@
+# Stylesheets are not counted in GitHub's language stats, so the repo reads as the TypeScript app it is.
+*.css linguist-detectable=false
