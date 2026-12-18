@@ -1,66 +1,94 @@
-# UNICORE
+<p align="center">
+  <img src=".github/assets/hero.svg" width="100%" alt="UNICORE ($UCORE) on Ethereum: all-time-high market cap $2.0M">
+</p>
 
-Lean export of the UNICORE frontend — landing page, marketplace, and dashboard.
+<p align="center">
+  <a href="https://gmgn.ai/eth/token/0xd4e43c86334940a246daae8908c9b3cfb97c6817"><img src=".github/assets/btn-chart.svg" height="34" alt="UNICORE chart on GMGN"></a>&nbsp;
+  <a href="https://x.com/unicorev4"><img src=".github/assets/btn-x.svg" height="34" alt="UNICORE on X"></a>
+</p>
+
+**UNICORE** is a collectible reward economy built on a Uniswap v4 hook. The supply is fixed at 10,000 tokens, and every whole token you hold is a live on-chain object with its own rarity. A flat 3% tax on every swap is paid back to holders in ETH, weighted by the rarity of what they hold. It launched on Ethereum and peaked at a **$2M** market cap.
+
+This repository is the web app: the landing page, swap, dashboard, peer-to-peer market, arena, live stats and docs.
+
+> [!NOTE]
+> The hosted site is offline. The app still runs locally against Ethereum mainnet: see [Run locally](#run-locally).
+
+## How it works
+
+<img src=".github/assets/how.svg" width="100%" alt="How UNICORE works: buy on Uniswap v4, an object is minted, every swap pays 3%, holders earn ETH">
+
+Each object is rolled into a rarity tier when it is minted. The odds and weights are set in the contract:
+
+| Rarity | Mint odds | Reward weight | Share of rewards |
+| :-- | --: | --: | --: |
+| Common | 65% | 100 | 1x |
+| Uncommon | 20% | 200 | 2x |
+| Rare | 10% | 300 | 3x |
+| Mythic | 5% | 500 | 5x |
+
+- **Buy** across a whole-token threshold and a new object is minted to you with a fresh roll. Entropy is restamped on every swap, so two buys in the same block can roll differently.
+- **Sell** below a threshold and your lowest-indexed object closes for good. Fractional balances trade normally but activate nothing.
+- **Rewards** accumulate as ETH in the hook. Anyone can call `normalize()` to push them to the distributor, which pays each holder their rarity weight's share of the total.
+- **Trade objects** peer to peer on the built-in market (3% fee), which moves an object intact instead of closing it.
+
+## Screens
+
+<img src=".github/assets/screens.svg" width="100%" alt="UNICORE screens: dashboard, market, arena and stats">
+
+## Contracts
+
+Ethereum mainnet.
+
+| Contract | Address |
+| :-- | :-- |
+| UNICORE: the token and object registry | [`0xd4e43c86334940a246daae8908c9b3cfb97c6817`](https://etherscan.io/token/0xd4e43c86334940a246daae8908c9b3cfb97c6817) |
+| UnicoreHook: the 3% Uniswap v4 hook | [`0x80a26a3650d03b6332f0d88450D5c396a2C880Cc`](https://etherscan.io/address/0x80a26a3650d03b6332f0d88450D5c396a2C880Cc) |
+| UnicoreMarketplace: peer-to-peer objects | [`0xfaaffC9D8316fEB2F55709fEA564161506dc1ee2`](https://etherscan.io/address/0xfaaffC9D8316fEB2F55709fEA564161506dc1ee2) |
+| WrappedUnicore: ERC-721 wrapper for OpenSea | [`0xa84B5d0435F75Cd99d7128cf6fcA473b591d40Df`](https://etherscan.io/address/0xa84B5d0435F75Cd99d7128cf6fcA473b591d40Df) |
+
+Addresses and ABIs live in [`src/contracts.ts`](src/contracts.ts).
 
 ## Stack
 
-- React 19 + TypeScript
-- Vite 7
-- ethers v6 (wallet + on-chain reads on the dashboard)
-- lucide-react (icons)
-- Inter / Instrument Serif / JetBrains Mono (loaded via Google Fonts in `index.html`)
+React 19 · TypeScript 5.9 · Vite 7 · ethers 6 · three.js · WalletConnect v2 · OpenSea SDK + Seaport
 
-## Run
+## Run locally
+
+Requires Node 20 or later.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open <http://127.0.0.1:5173/>.
+Then open <http://127.0.0.1:5173>. Data comes straight from mainnet through a public RPC, with prices from DexScreener and CoinGecko, so no backend is needed.
 
-## Routes
+Both keys are optional. To enable them, copy [`.env.example`](.env.example) to `.env.local`:
 
-- `/` — Landing page (video hero with scroll-driven blur, editorial protocol section, collection preview, CTA + footer)
-- `/dashboard` — Wallet-aware dashboard (slots, rewards, protocol panel)
-- `/market` — Peer-to-peer marketplace UI (listings grid, filters, activity)
+| Variable | What it enables |
+| :-- | :-- |
+| `VITE_WC_PROJECT_ID` | The WalletConnect picker for mobile and non-injected wallets. Without it, wallets fall back to MetaMask deep links. |
+| `VITE_OPENSEA_API_KEY` | OpenSea listing from the dashboard |
 
-## Source layout
+`npm run build` type-checks and writes a static build to `dist/`.
 
-```
+## Project layout
+
+```text
 src/
-  main.tsx               React mount + global CSS imports
-  App.tsx                Path-based router
-  Landing.tsx            Landing page component
-  Market.tsx             Marketplace component
-  Dashboard.tsx          Dashboard component (wallet, contract reads)
-  contracts.ts           Contract addresses + ABIs (Sepolia testnet)
-  styles.css             Global tokens + resets
-  landing.css            Landing styles
-  market.css             Marketplace styles
-  dashboard-world.css    Dashboard styles
-public/landing/          13 referenced image + video assets
+  Landing.tsx     landing page and protocol overview
+  Swap.tsx        buy page that hands off to Uniswap
+  Dashboard.tsx   wallet slots, objects and ETH rewards
+  Market.tsx      peer-to-peer object market
+  Arena.tsx       rarity card game (Card3D, Dice3D)
+  Stats.tsx       live protocol telemetry
+  Docs.tsx        how the protocol works
+  contracts.ts    addresses and ABIs
+  useWallet.ts    injected and WalletConnect wallets
+public/landing/   art, hero video, rarity references
 ```
 
-## Design system (shared across all pages)
+---
 
-- Color palette
-  - `--ink: #0a0a0c` (page background)
-  - `--text: #f5f3ee` (warm cream, primary)
-  - `--text-2: #c8c5bd` (secondary copy)
-  - `--muted: #8a8780` (eyebrows, mono labels)
-  - `--accent: #f3b72f` / `--accent-2: #ffd95a` (gold, used sparingly)
-- Surfaces: dark glass with `backdrop-filter: blur(...)` + soft borders `rgba(255,255,255,0.06–0.16)`
-- Typography
-  - **Inter** for headlines + body
-  - **Instrument Serif** italic for accent words (e.g. *UNICORE*, *real activity*)
-  - **JetBrains Mono** for eyebrows, stat labels, micro-copy
-- Nav: slim glass rounded-rectangle pill, fixed top, same width on every page (`var(--shell)` = `min(1240px, 100% - 48px)`)
-- Buttons: 40px tall, 10px radius, cream bg + gold hover
-- Section transitions on landing use a gradient + masked `backdrop-filter` so the fixed video background visibly bleeds through (and progressively blurs as you scroll).
-
-## Notes for the design import
-
-- The Sepolia contract addresses + ABIs in `contracts.ts` are real testnet contracts; the dashboard makes live reads when a wallet is connected. Safe to keep, or stub out `loadDashboard()` in `Dashboard.tsx` if you want pure static design work.
-- The market listings and activity rows are static fixtures — easy to wire to a real API later.
-- The landing's protocol section is data-driven from a `pillars` array near the top of `Landing.tsx`, so editing copy is one place.
+<sub>Built by <a href="https://github.com/BastianMIllan">Bastian Milan</a> · <a href="https://x.com/Kvothe_Web3">@Kvothe_Web3</a></sub>

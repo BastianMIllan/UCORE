@@ -275,8 +275,8 @@ async function getWalletConnectProvider(): Promise<EthereumProvider | null> {
       metadata: {
         name: "UNICORE",
         description: "On-Chain Object Reward Protocol",
-        url: typeof window !== "undefined" ? window.location.origin : "https://ucore.art",
-        icons: ["https://ucore.art/landing/logo-cutout.png"],
+        url: typeof window !== "undefined" ? window.location.origin : "https://github.com/BastianMIllan/UCORE",
+        icons: typeof window !== "undefined" ? [`${window.location.origin}/landing/logo-cutout.png`] : [],
       },
       // Suggested wallets shown at the top of the modal (rest are auto-listed).
       qrModalOptions: {

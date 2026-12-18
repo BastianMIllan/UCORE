@@ -3,26 +3,18 @@ export const MAINNET_CHAIN_ID = 1n;
 export const MAINNET_CHAIN_HEX = "0x1";
 
 // ----------------------------------------------------------------------
-// Contract addresses. Placeholder zero addresses until the mainnet deploy
-// completes. After running:
-//   forge script script/DeployUnicoreSystem.s.sol:DeployUnicoreSystem \
-//     --rpc-url $RPC_URL --broadcast -vv
-// drop the three logged addresses (UnicoreToken, UnicoreHook,
-// UnicoreMarketplace) into `token` / `hook` / `marketplace` below and the
-// dashboard / market will flip from preview mode to live data.
+// Contract addresses, Ethereum mainnet.
 //
-// `controller`, `distributor`, `slotRegistry`, `weth`, `universalRouter` are
-// kept as zero-address aliases so any code still importing them from older
-// builds compiles. They map onto the unified token where applicable.
+// `controller`, `distributor`, `slotRegistry`, `weth` and `universalRouter` are
+// kept as zero-address aliases so code written against earlier builds compiles.
+// They map onto the unified token where applicable.
 // ----------------------------------------------------------------------
 export const CONTRACTS = {
-  // Mainnet deployment, broadcast 2026-05-02. Owner / fee wallet / lpWallet are all
-  // 0x7Efe2F945f25AF47a00675e3e387DB335bCbB3a7. Pool not yet initialized at the time of write.
+  // Mainnet deployment, 2026-05-02.
   token: "0xd4e43C86334940A246Daae8908c9b3cfb97c6817",
   hook: "0x80a26a3650d03b6332f0d88450D5c396a2C880Cc",
   marketplace: "0xfaaffC9D8316fEB2F55709fEA564161506dc1ee2",
   // ERC-721 wrapper for OpenSea / Seaport listing. Standalone, immutable, no admin.
-  // Deployed 2026-05-03 from 0x7Efe...B3a7 (royalty receiver + metadataController).
   wrappedUnicore: "0xa84B5d0435F75Cd99d7128cf6fcA473b591d40Df",
 
   // Card-game arena. Two-player escrow + ante matches with rarity-based scoring and
@@ -30,7 +22,7 @@ export const CONTRACTS = {
   // /arena page will show a "Coming soon to mainnet" preview state when arena == 0x0.
   arena: "0x0000000000000000000000000000000000000000",
 
-  // DEPRECATED. v2 architecture folded these into the token. Keep as zero so
+  // DEPRECATED. The unified token absorbed these. Keep as zero so
   // legacy reads short-circuit instead of hitting a wrong-shape contract.
   controller: "0x0000000000000000000000000000000000000000",
   distributor: "0x0000000000000000000000000000000000000000",
@@ -221,7 +213,7 @@ export const WRAPPED_UNICORE_ABI = [
 // UnicoreArena: two-player card-match escrow contract. Each side antes
 // ETH and escrows 1..5 cards. After a future-blockhash seed reveal, hands
 // are scored by (rarity weight × per-card roll) × hand multiplier and
-// the entire pot pays out to the winner. No admin keys, no fees in v1.
+// the entire pot pays out to the winner. No admin keys, no fees.
 // ----------------------------------------------------------------------
 export const ARENA_ABI = [
   // Constants
@@ -281,7 +273,7 @@ export const ERC20_ABI = [
 ];
 
 // ----------------------------------------------------------------------
-// Deprecated v1 ABI exports. Older imports keep resolving; calls against
+// Deprecated ABI exports from the earlier split-contract design. Older imports keep resolving; calls against
 // CONTRACTS.controller / .distributor / .slotRegistry will hit zero address
 // and the wrappers in Dashboard.tsx now route them through the token.
 // ----------------------------------------------------------------------

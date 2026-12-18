@@ -286,8 +286,8 @@ function Market() {
                     <span>by Unicore Team</span>
                     <span>0x44b2...5505</span>
                     <span>10,000 items</span>
-                    <a href="https://ucore.art" target="_blank" rel="noreferrer">
-                      ucore.art <ExternalLink size={11} strokeWidth={2.3} />
+                    <a href="https://x.com/unicorev4" target="_blank" rel="noreferrer">
+                      @unicorev4 <ExternalLink size={11} strokeWidth={2.3} />
                     </a>
                   </p>
                 </div>

@@ -125,7 +125,7 @@ const rarityMeta: Record<number, { name: string; accent: string; short: string }
 };
 
 const DISTRIBUTOR_DEPLOY_BLOCK = 10_755_237;
-// v2 token emits RewardWithdrawn(address indexed user, address indexed to, uint256 amount)
+// The token emits RewardWithdrawn(address indexed user, address indexed to, uint256 amount)
 const REWARD_WITHDRAWN_TOPIC = ethers.id("RewardWithdrawn(address,address,uint256)");
 
 function formatUnits(value: bigint, decimals = 18, places = 4) {
@@ -213,7 +213,7 @@ function decodeDataJson(uri: string) {
 }
 
 async function readReceivedRewards(provider: ethers.BrowserProvider, user: string) {
-  // v2: rewards are deposited and withdrawn directly on the token contract.
+  // Rewards are deposited and withdrawn directly on the token contract.
   try {
     const logs = await provider.getLogs({
       address: CONTRACTS.token,
@@ -314,7 +314,7 @@ function App() {
           return;
         }
 
-        // v2: token contract owns ERC-20 + slots + rewards. wethBalance is now native ETH;
+        // The token contract owns ERC-20 + slots + rewards. wethBalance is now native ETH;
         // userWeight is the same as activeWeight; MAX_SUPPLY is INITIAL_SUPPLY (immutable).
         const token = new ethers.Contract(CONTRACTS.token, TOKEN_ABI, provider);
         // Kept as no-op stubs so anything below that still references them does not crash.
@@ -803,7 +803,7 @@ function App() {
 
   const runKeeperAction = useCallback(
     async (action: "normalizeAvailableRewardClaims" | "depositAvailableRewards" | "settleAndWithdrawFor") => {
-      // v2 mapping (no controller anymore):
+      // Mapping (no separate controller):
       //   normalizeAvailableRewardClaims / depositAvailableRewards → hook.normalize()
       //     (one permissionless call pushes hook tax into the token's reward distributor)
       //   settleAndWithdrawFor → token.withdrawRewards()
