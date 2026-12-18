@@ -89,6 +89,10 @@ src/
 public/landing/   art, hero video, rarity references
 ```
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
 ---
 
 <sub>Built by <a href="https://github.com/BastianMIllan">Bastian Milan</a> · <a href="https://x.com/Kvothe_Web3">@Kvothe_Web3</a></sub>
